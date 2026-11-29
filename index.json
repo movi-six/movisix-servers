@@ -501,37 +501,7 @@
   "paginated": true,
   "color": "#1670bf"
   },
-    "tmdbtorrentio": {
-  "enabled": true,
-  "version": 1,
-  "script": "tmdb_torrentio.js",
-  "name": "TMDB Torrent",
-  "base": "https://api.themoviedb.org",
-  "tmdbKey": "2a6521fc6600bbb7c7bf1891e9f8bb8d",
-  "torrentio": "https://torrentio.strem.fun/language=spanish,latino|qualityfilter=4k,unknown,threed/manifest.json",
-  "lang": "es-MX",
-  "adult": false,
-  "idx": 38,
-  "letter": "T",
-  "desc": "Películas, series, anime y doramas (Torrentio)",
-  "category": "movies",
-  "paginated": true,
-  "color": "#01B4E4"
-    },
-   "stremio_porntube": {
-  "enabled": true,
-  "version": 1,
-  "script": "stremio_catalog.js",
-  "name": "Porn Tube",
-  "base": "https://ptube.ers.pw/eyJ0YlRva2VuIjoiIiwicmRUb2tlbiI6IiIsImVhc3luZXdzVXNlcm5hbWUiOiIiLCJlYXN5bmV3c1Bhc3N3b3JkIjoiIiwic2l0ZXMiOlsiMTExMUN1c3RvbXMiLCIxOEx1c3QiLCIxOFZSLmNvbSIsIjE4ZWlnaHRlZW4iLCIxUG9uZG9UViIsIjIxRXJvdGljQW5hbCIsIjJDaGlja3NTYW1lVGltZSIsIkJhZE1pbGZzIiwiQnJhdHR5TUlMRiIsIkJyYXR0eU1pbGYiLCJCcm9rZW5MYXRpbmFXaG9yZXMiLCJGVFZNaWxmcyIsIkZyZWVVc2VNSUxGIiwiRnJlZVVzZU1pbGYiLCJIb3RNSUxGc0Z1Y2siLCJIb3RNaWxmc0Z1Y2siLCJMYXRpbkFkdWx0ZXJ5IiwiTGF0aW5hQWJ1c2UiLCJMYXRpbmFDYXN0aW5nIiwiTGF0aW5hRnVja1RvdXIiLCJMYXRpbmFNSUxGIiwiTGF0aW5hTWlsZiIsIkxhdGluYVJhdyIsIk1pTEZVQ0tEIiwiTWlsZkFGIiwiTWlsZkJvZHkiLCJNaWxmQ29hY2giLCJNaWxmSHVudGVyIiwiTWlsZlRheGkiLCJNaWxmVlIuY29tIiwiTWlsZmVkIiwiTWlsZnNMaWtlSXRCaWciLCJNaWxmdHkiLCJNaWxmeSIsIk15TWlsZkJvc3MuY29tIiwiTXlNaWxmeiIsIlN0YXlIb21lTWlsZiIsIlZSTGF0aW5hLmNvbSJdLCJyZXNvbHV0aW9ucyI6WyJGdWxsSEQiLCJIRCIsIlNEIl0sImhpZGVUb3JyZW50cyI6ZmFsc2UsInNob3dPbGRDYXRhbG9nIjp0cnVlLCJ2ciI6ZmFsc2UsInRpbWVzdGFtcCI6MTc5NTIzMDQ2OX0=/manifest.json",
-  "lang": "es-MX",
-  "idx": 39,
-  "letter": "C",
-  "desc": "Adultos",
-  "category": "adult",
-  "paginated": true,
-  "color": "#FFD700"
-},
+   
     "stremio_midnight": {
   "enabled": true,
   "version": 1,
