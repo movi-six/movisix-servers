@@ -203,6 +203,22 @@ function fromJwt(t) {
   }
 }
 
+var diagDone = false;
+
+function diagInfo(page, enc) {
+  var p = String(enc).split("."), pay = "";
+  if (p.length >= 2) {
+    try { pay = b64dec(p[1]).substring(0, 200); } catch (e) { pay = "?"; }
+  }
+  var names = [], m, re = /(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=/g;
+  while ((m = re.exec(page)) !== null && names.length < 25) {
+    if (names.indexOf(m[1]) === -1) names.push(m[1]);
+  }
+  var ci = String(page).search(/decrypt|CryptoJS|crypto\.subtle|atob\(/i);
+  var ctx = ci >= 0 ? String(page).substring(Math.max(0, ci - 80), ci + 320).replace(/\s+/g, " ") : "sin decrypt/atob";
+  return "ENC[" + String(enc).length + "]=" + String(enc).substring(0, 70) + " | JWTpay=" + pay + " | vars=" + names.join(",") + " | ctx=" + ctx;
+}
+
 function decodeLinks(page, referer) {
   var out = [], raw = dataLink(page);
   if (!raw) return out;
@@ -222,7 +238,11 @@ function decodeLinks(page, referer) {
       if (!enc) continue;
       var url = fromJwt(enc);
       if (!url && keyHex) url = util.aesDecrypt(enc, keyHex);
-      if (!url) { dbg("Omega: no pude descifrar enlace de " + embeds[j].servername); continue; }
+      if (!url) {
+        if (!diagDone) { diagDone = true; DBG.unshift(diagInfo(page, enc)); }
+        dbg("Omega: no pude descifrar enlace de " + embeds[j].servername);
+        continue;
+      }
       url = String(url).replace(/`/g, "").replace(/^\s+|\s+$/g, "");
       if (/bysedikamoum\.com/i.test(url)) url = url.replace(/bysedikamoum\.com/ig, "filemoon.sx");
       out.push({ url: url, name: cap(embeds[j].servername || ""), audio: lang, referer: referer });
@@ -249,7 +269,7 @@ function resolvePlayer(vidPath, referer) {
     if (!out.length) dbg("Omega: embed sin dataLink utilizable. Inicio: " + String(emb).substring(0, 500));
     return out;
   }
-  dbg("Omega: reproductor sin dataLink ni iframe. Inicio: " + String(vid).substring(0, 500));
+  dbg("Omega: reproductor sin enlaces utilizables ni iframe");
   return out;
 }
 
