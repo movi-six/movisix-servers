@@ -106,7 +106,7 @@
     },
     "omega": {
       "enabled": true,
-      "version": 2,
+      "version": 3,
       "script": "omega.js",
       "name": "Omega",
       "base": "https://cuevanapro.org",
