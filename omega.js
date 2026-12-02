@@ -34,6 +34,14 @@ function frameHeaders(referer) {
   return h;
 }
 
+var DBG = [];
+
+function dbg(m) {
+  m = String(m);
+  DBG.push(m);
+  log(m);
+}
+
 function clean(s) {
   return util.htmlDecode(String(s || "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
 }
@@ -214,7 +222,7 @@ function decodeLinks(page, referer) {
       if (!enc) continue;
       var url = fromJwt(enc);
       if (!url && keyHex) url = util.aesDecrypt(enc, keyHex);
-      if (!url) { log("Omega: no pude descifrar enlace de " + embeds[j].servername); continue; }
+      if (!url) { dbg("Omega: no pude descifrar enlace de " + embeds[j].servername); continue; }
       url = String(url).replace(/`/g, "").replace(/^\s+|\s+$/g, "");
       if (/bysedikamoum\.com/i.test(url)) url = url.replace(/bysedikamoum\.com/ig, "filemoon.sx");
       out.push({ url: url, name: cap(embeds[j].servername || ""), audio: lang, referer: referer });
@@ -234,14 +242,14 @@ function resolvePlayer(vidPath, referer) {
   var fm = /<iframe[^>]*src=["']([^"']+)["']/i.exec(vid);
   if (fm) {
     var embUrl = abs(fm[1]);
-    log("Omega: iframe anidado -> " + embUrl);
+    dbg("Omega: iframe anidado -> " + embUrl);
     var emb = http.get(embUrl, frameHeaders(vidUrl));
-    if (!emb) { log("Omega: sin respuesta de " + embUrl + " (HTTP " + http.status() + ")"); return out; }
+    if (!emb) { dbg("Omega: sin respuesta de " + embUrl + " (HTTP " + http.status() + ")"); return out; }
     out = decodeLinks(emb, embUrl);
-    if (!out.length) log("Omega: embed sin dataLink utilizable. Inicio: " + String(emb).substring(0, 500));
+    if (!out.length) dbg("Omega: embed sin dataLink utilizable. Inicio: " + String(emb).substring(0, 500));
     return out;
   }
-  log("Omega: reproductor sin dataLink ni iframe. Inicio: " + String(vid).substring(0, 500));
+  dbg("Omega: reproductor sin dataLink ni iframe. Inicio: " + String(vid).substring(0, 500));
   return out;
 }
 
@@ -250,7 +258,7 @@ function servers(episodeUrl) {
   var hm = /#s(\d+)-e(\d+)/.exec(String(episodeUrl));
   var season = hm ? hm[1] : "1", episode = hm ? hm[2] : "1";
   var tm = /\/(serie|pelicula)\/([^\/?#]+)/.exec(base);
-  if (!tm) { log("Omega: URL no reconocida " + episodeUrl); return []; }
+  if (!tm) { dbg("Omega: URL no reconocida " + episodeUrl); throw new Error(DBG.join(" | ")); }
 
   var paths = [];
   function add(p) {
@@ -270,17 +278,17 @@ function servers(episodeUrl) {
     try {
       var j = JSON.parse(body);
       if (j && j.html) scan(j.html);
-      else log("Omega: /api/episodio sin html (success=" + (j && j.success) + ")");
+      else dbg("Omega: /api/episodio sin html (success=" + (j && j.success) + ")");
     } catch (e) {
-      log("Omega: /api/episodio no es JSON: " + String(body).substring(0, 160));
+      dbg("Omega: /api/episodio no es JSON: " + String(body).substring(0, 160));
     }
   } else {
-    log("Omega: /api/episodio sin respuesta (HTTP " + http.status() + ")");
+    dbg("Omega: /api/episodio sin respuesta (HTTP " + http.status() + ")");
   }
 
   if (!paths.length) scan(get(base));
 
-  if (!paths.length) { log("Omega: no se encontró ningún /vidurl/ para " + episodeUrl); return []; }
+  if (!paths.length) { dbg("Omega: no se encontró ningún /vidurl/ para " + episodeUrl); throw new Error(DBG.join(" | ").substring(0, 1500)); }
 
   var out = [], seen = {};
   for (var i = 0; i < paths.length; i++) {
@@ -292,8 +300,9 @@ function servers(episodeUrl) {
         out.push(r[k]);
       }
     } catch (e2) {
-      log("Omega: falló el reproductor " + paths[i] + ": " + e2);
+      dbg("Omega: falló el reproductor " + paths[i] + ": " + e2);
     }
   }
+  if (!out.length) throw new Error(DBG.join(" | ").substring(0, 1500));
   return out;
 }
