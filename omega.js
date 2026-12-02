@@ -155,9 +155,9 @@ function detail(pageUrl) {
 }
 
 function jsVar(html, name) {
-  var m = new RegExp("const\\s+" + name + "\\s*=\\s*['\"]([^'\"]+)['\"]").exec(html);
+  var m = new RegExp("(?:const|let|var)\\s+" + name + "\\s*=\\s*['\"`]([^'\"`]+)['\"`]").exec(html);
   if (m) return m[1];
-  m = new RegExp("const\\s+" + name + "\\s*=\\s*(\\d+)").exec(html);
+  m = new RegExp("(?:const|let|var)\\s+" + name + "\\s*=\\s*(\\d+)").exec(html);
   return m ? m[1] : null;
 }
 
@@ -206,29 +206,26 @@ function fromJwt(t) {
 var diagDone = false;
 
 function diagInfo(page, enc) {
-  var p = String(enc).split("."), pay = "";
-  if (p.length >= 2) {
-    try { pay = b64dec(p[1]).substring(0, 200); } catch (e) { pay = "?"; }
-  }
-  var names = [], m, re = /(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=/g;
-  while ((m = re.exec(page)) !== null && names.length < 25) {
-    if (names.indexOf(m[1]) === -1) names.push(m[1]);
-  }
-  var ci = String(page).search(/decrypt|CryptoJS|crypto\.subtle|atob\(/i);
-  var ctx = ci >= 0 ? String(page).substring(Math.max(0, ci - 80), ci + 320).replace(/\s+/g, " ") : "sin decrypt/atob";
-  return "ENC[" + String(enc).length + "]=" + String(enc).substring(0, 70) + " | JWTpay=" + pay + " | vars=" + names.join(",") + " | ctx=" + ctx;
+  page = String(page);
+  var a = page.search(/LINK_CHALLENGE\s*=/);
+  var def = a >= 0 ? page.substring(Math.max(0, a - 30), a + 170).replace(/\s+/g, " ") : "sin def LINK_CHALLENGE";
+  var b = page.indexOf("async function decryptOnDemand");
+  var fn = b >= 0 ? page.substring(b, b + 700).replace(/\s+/g, " ") : "sin decryptOnDemand";
+  return "DEF=" + def + " | FN=" + fn + " | ENC[" + String(enc).length + "]=" + String(enc).substring(0, 40);
 }
 
 function decodeLinks(page, referer) {
   var out = [], raw = dataLink(page);
   if (!raw) return out;
-  var keyHex = null;
+  var keys = [];
   var challenge = jsVar(page, "POW_CHALLENGE"), salt = jsVar(page, "POW_SALT");
   if (challenge !== null && salt !== null) {
     var diffStr = jsVar(page, "POW_DIFFICULTY");
     var nonce = util.pow(challenge, diffStr ? parseInt(diffStr, 10) : 3);
-    keyHex = util.sha256Hex(challenge + nonce + salt);
+    keys.push(util.sha256Hex(challenge + nonce + salt));
   }
+  var lc = jsVar(page, "LINK_CHALLENGE"), ls = jsVar(page, "LINK_SALT");
+  if (lc !== null && ls !== null) keys.unshift(util.sha256Hex(lc + ls));
   var links = JSON.parse(raw);
   for (var i = 0; i < links.length; i++) {
     var lang = links[i].video_language || "LAT";
@@ -237,7 +234,7 @@ function decodeLinks(page, referer) {
       var enc = embeds[j].link || "";
       if (!enc) continue;
       var url = fromJwt(enc);
-      if (!url && keyHex) url = util.aesDecrypt(enc, keyHex);
+      for (var q = 0; !url && q < keys.length; q++) url = util.aesDecrypt(enc, keys[q]);
       if (!url) {
         if (!diagDone) { diagDone = true; DBG.unshift(diagInfo(page, enc)); }
         dbg("Omega: no pude descifrar enlace de " + embeds[j].servername);
