@@ -15,7 +15,7 @@
     },
     "gamma": {
       "enabled": true,
-      "version": 3,
+      "version": 4,
       "script": "gamma.js",
       "name": "Gamma",
       "base": "https://latanime.org",
