@@ -96,28 +96,45 @@ function detail(animeUrl) {
   var html = get(animeUrl);
   var d = {}, m;
 
-  m = /<h2>([^<]+)<\/h2>/.exec(html);
+  // Título: <h1 class="h2">Oshi no Ko S3 Latino</h1>
+  m = /<h1[^>]*class="[^"]*\bh2\b[^"]*"[^>]*>([^<]+)<\/h1>/.exec(html);
+  if (!m) m = /<h1[^>]*>([^<]+)<\/h1>/.exec(html);
   if (m) d.title = clean(m[1]);
 
-  m = /<h3 class="fs-6 text-light opacity-75">([^<]+)<\/h3>/.exec(html);
+  // Título alternativo: <p class="fs-6 text-light opacity-75 mb-2">My Star...</p>
+  m = /<p[^>]*class="[^"]*fs-6[^"]*opacity-75[^"]*"[^>]*>([^<]+)<\/p>/.exec(html);
   if (m) d.altTitle = clean(m[1]);
 
-  var g = [], gre = /<a href="[^"]*\/genero\/[^"]+"><div class="btn">([^<]+)<\/div><\/a>/g;
-  while ((m = gre.exec(html)) !== null) g.push(m[1]);
+  // Géneros: <a href=".../genero/..."><span class="btn">Drama</span></a>
+  var g = [], gre = /<a href="[^"]*\/genero\/[^"]+">\s*<span class="btn">([^<]+)<\/span>\s*<\/a>/g;
+  while ((m = gre.exec(html)) !== null) g.push(clean(m[1]));
   if (g.length) d.genres = g.join(", ");
 
+  // Sinopsis: <p class="my-2 opacity-75">...</p>
   m = /<p class="my-2 opacity-75">([^<]+)<\/p>/.exec(html);
-  if (m) d.synopsis = m[1];
+  if (m) d.synopsis = clean(m[1]);
 
+  // Episodios: captura bloque completo y luego extrae img (src o data-src) y título
   var eps = [];
   var ere = new RegExp(
-    "<a href=\"(" + HOST + "\\/ver\\/[^\"]+)\">\\s*" +
-    "<div class=\"p-2 cap-layout[^>]*>\\s*" +
-    "<img[^>]+src=\"([^\"]+)\"[^>]*>\\s*" +
-    "([^<]+)<\\/div>", "g");
+    '<a href="(' + HOST + '\\/ver\\/[^"]+)">\\s*' +
+    '<div class="p-2 cap-layout[^>]*>([\\s\\S]*?)<\\/div>\\s*<\\/a>', "g");
   while ((m = ere.exec(html)) !== null) {
-    eps.push({ url: abs(m[1]), image: m[2], title: clean(m[3]) });
+    var block = m[2];
+    var imgM = /<img[^>]*(?:data-src|src)="([^"]+)"/.exec(block);
+    var titleM = /<span>([^<]+)<\/span>/.exec(block);
+    var src = imgM ? imgM[1] : "";
+    // ignorar placeholder capblank si hay data-src real
+    var dataSrcM = /<img[^>]*data-src="([^"]+)"/.exec(block);
+    if (dataSrcM) src = dataSrcM[1];
+    eps.push({
+      url: abs(m[1]),
+      image: src ? abs(src) : "",
+      title: titleM ? clean(titleM[1]) : ""
+    });
   }
+
+  // Ordenar por número si vienen invertidos
   if (eps.length > 1) {
     var first = epNum(eps[0].title), last = epNum(eps[eps.length - 1].title);
     if (first > last && first !== -1) eps.reverse();
@@ -153,4 +170,4 @@ function servers(episodeUrl) {
     } catch (e) { log("b64 falló: " + e); }
   }
   return out;
-    }
+}
