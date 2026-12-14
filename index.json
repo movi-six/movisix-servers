@@ -288,7 +288,7 @@
     },
     "entry": {
       "enabled": true,
-      "version": 1,
+      "version": 2,
       "script": "entry.js",
       "base": "https://manhwaweb.com",
       "api": "https://api.manhwaweb.com",
