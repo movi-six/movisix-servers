@@ -171,7 +171,7 @@
     },
     "turbet": {
       "enabled": true,
-      "version": 1,
+      "version": 2,
       "script": "turbet.js",
       "name": "Turbet",
       "base": "https://hentaijk.com",
