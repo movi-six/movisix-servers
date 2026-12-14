@@ -1,17 +1,8 @@
-/*
- * Entry — ManhwaWeb (manhwaweb.com) · lector de manhwas por API JSON
- * Funciones que la app llama:  list(page) · search(query, page) · detail(url) · servers(episodeUrl) · images(chapterUrl, referer)
- * index.json: "manga": true  → la app abre el lector de capítulos y le pide las páginas a images().
- *             CONFIG.base = sitio · CONFIG.api = backend JSON (si cambia el backend, edita "api" en index.json).
- * ES5 (var / function). Usa [\s\S] en vez de . con la bandera s.
- */
-
-var BASE = (CONFIG.base || "https://manhwaweb.com").replace(/\/+$/, "");
+var BASE = (CONFIG.base || "").replace(/\/+$/, "");
 var API  = (CONFIG.api  || "https://api.manhwaweb.com").replace(/\/+$/, "");
 
 function str(v) { return (v === undefined || v === null) ? "" : String(v); }
 
-// GET JSON; si el backend no responde lanza un mensaje claro (llega en el aviso al administrador)
 function getJson(url, referer) {
   var h = http.get(url, {
     "Accept": "application/json, text/plain, */*",
@@ -29,7 +20,6 @@ function epNum(title) {
   return last;
 }
 
-// ordena por clave numérica de forma estable (empates conservan su orden)
 function sortBy(arr, keyFn, desc) {
   var tmp = [], i;
   for (i = 0; i < arr.length; i++) tmp.push({ v: arr[i], k: keyFn(arr[i]), i: i });
@@ -42,14 +32,13 @@ function sortBy(arr, keyFn, desc) {
   return out;
 }
 
-// ───────────── Lista (home = "Últimos capítulos", sin paginación en el backend) ─────────────
 function list(page) {
   if (page && page > 1) return [];
   var root = getJson(API + "/latest/new-manhwa", BASE + "/latest-chapters");
   var manhwas = root && root.manhwas;
   if (!manhwas) return [];
 
-  var items = [], keys = ["_manhwas", "manhwas_esp"], k, j;   // "manhwas_raw" (sin traducir) se excluye
+  var items = [], keys = ["_manhwas", "manhwas_esp"], k, j;
   for (k = 0; k < keys.length; k++) {
     var arr = manhwas[keys[k]];
     if (!arr || !arr.length) continue;
@@ -75,7 +64,6 @@ function list(page) {
   return out;
 }
 
-// ───────────── Búsqueda ─────────────
 function search(query, page) {
   var apiPage = Math.max(0, (page || 1) - 1);
   var url = API + "/manhwa/library?buscar=" + encodeURIComponent(query)
@@ -99,7 +87,6 @@ function search(query, page) {
   return out;
 }
 
-// ───────────── Detalle + capítulos ─────────────
 function detail(url) {
   var m = /\/manhwa\/([^\/?#]+)/.exec(url);
   var id = m ? m[1] : str(url);
@@ -118,7 +105,6 @@ function detail(url) {
     demo: str(data._demografi)
   };
 
-  // Géneros: _categoris = [{ "<id>": "Acción" }, ...]
   var cats = data._categoris, genres = [], i, k;
   if (cats && cats.length) {
     for (i = 0; i < cats.length; i++) {
@@ -150,8 +136,8 @@ function detail(url) {
         number: numStr,
         title: "Capítulo " + numStr,
         url: link,
-        manga_url: url,     // referer para el lector
-        image: img          // miniatura = póster
+        manga_url: url,
+        image: img
       });
     }
   }
@@ -160,23 +146,25 @@ function detail(url) {
   return d;
 }
 
-// ManhwaWeb es un lector: no hay reproductores, se devuelve la propia URL del capítulo
 function servers(episodeUrl) {
   return [episodeUrl];
 }
 
-// Páginas del capítulo (las pide el lector). Endpoint: /chapters/see/{_id}-{n}_{versión}
 function images(chapterUrl, referer) {
   var m = /\/leer\/([^?#]+)/.exec(chapterUrl);
   var slug = m ? m[1].replace(/\/+$/, "") : str(chapterUrl);
-  var root = getJson(API + "/chapters/see/" + slug, referer || chapterUrl);
-  var chapter = (root && root.chapter) || root || {};
-  var arr = chapter.img, out = [];
+  
+  var root = getJson(API + "/chapters/see_new/" + slug, referer || chapterUrl);
+  
+  var arr = root.img || root.images || [];
+  var out = [];
+  
   if (arr && arr.length) {
     for (var i = 0; i < arr.length; i++) {
       var u = str(arr[i]);
       if (u) out.push(u);
     }
   }
+  
   return out;
-}
+    }
