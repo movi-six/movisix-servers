@@ -1,5 +1,5 @@
 var BASE = (CONFIG.base || "").replace(/\/+$/, "");
-var API  = (CONFIG.api  || "https://api.manhwaweb.com").replace(/\/+$/, "");
+var API  = (CONFIG.api  || "").replace(/\/+$/, "");
 
 function str(v) { return (v === undefined || v === null) ? "" : String(v); }
 
