@@ -1,0 +1,201 @@
+{
+ "_doc": "Reglas globales de la app. 'blockHosts': si la URL (en minúsculas) contiene alguno, se bloquea la petición del sub-recurso / la navegación. 'video.rules': se evalúan en orden sobre la URL en minúsculas; la primera cuyo 'when' se cumple decide con 'return' (true/false o una condición); si ninguna aplica → no es video. Condición: \"texto\" = contiene · {\"re\":\"regex\"} = la URL COMPLETA coincide · {\"find\":\"regex\"} = aparece en la URL · {\"any\":[..]} · {\"all\":[..]} · {\"not\":cond}. Sube 'version' en cada cambio.",
+ "version": 1,
+ "blockHosts": [
+  "doubleclick",
+  "googlesyndication",
+  "googleads",
+  "adservice",
+  "adserver",
+  "popads",
+  "popcash",
+  "propellerads",
+  "onclickads",
+  "exoclick",
+  "juicyads",
+  "adsterra",
+  "google-analytics",
+  "googletagmanager",
+  "mc.yandex"
+ ],
+ "video": {
+  "rules": [
+   {
+    "name": "dominios de rastreo/publicidad",
+    "when": {
+     "any": [
+      "sharethis.com",
+      "google-analytics",
+      "doubleclick",
+      "googlesyndication",
+      "adservice",
+      "adserver",
+      "adtng.com",
+      "adexchangerapid",
+      "vidwestxyz",
+      "adlooxtracking",
+      "googleads",
+      "sharethis",
+      "universo.webm",
+      "mc.yandex.ru",
+      "metrika",
+      "cdn-cgi",
+      "speculation",
+      "rum",
+      "test.mp4"
+     ]
+    },
+    "return": false
+   },
+   {
+    "name": "assets y páginas",
+    "when": {
+     "any": [
+      {
+       "re": ".*\\.(ico|png|jpg|jpeg|gif|webp|svg|css|js|json|xml|html|htm)(\\?.*)?$"
+      },
+      "favicon",
+      "videopreview",
+      "stub.mp4"
+     ]
+    },
+    "return": false
+   },
+   {
+    "name": "segmentos .ts sueltos",
+    "when": {
+     "any": [
+      {
+       "re": ".*/video[0-9]+\\.ts(\\?.*)?$"
+      },
+      {
+       "re": ".*/seg[0-9]+\\.ts(\\?.*)?$"
+      },
+      {
+       "re": ".*/chunk[0-9_-]+\\.ts(\\?.*)?$"
+      }
+     ]
+    },
+    "return": false
+   },
+   {
+    "name": "extensiones de video claras",
+    "when": {
+     "re": ".*\\.(m3u8|mp4|mkv|webm|mpd)(\\?.*)?$"
+    },
+    "return": true
+   },
+   {
+    "name": "patrones de streaming",
+    "when": {
+     "any": [
+      "master.m3u8",
+      "manifest",
+      "playlist",
+      "chunklist",
+      "master.txt",
+      "segment"
+     ]
+    },
+    "return": true
+   },
+   {
+    "name": "OK.ru DASH",
+    "when": {
+     "all": [
+      {
+       "any": [
+        "vkuser.net",
+        {
+         "all": [
+          "okcdn.ru",
+          {
+           "re": ".*vd[0-9]+\\.okcdn\\.ru.*"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "any": [
+        "type=0",
+        "type=3",
+        "type=4",
+        "type=37",
+        ".m3u8",
+        ".mpd",
+        {
+         "all": [
+          "expires",
+          "sig"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "return": true
+   },
+   {
+    "name": "hvidserv HLS con token",
+    "when": {
+     "all": [
+      "hvidserv.com",
+      "/m3u8/"
+     ]
+    },
+    "return": true
+   },
+   {
+    "name": "ibra.lat",
+    "when": {
+     "all": [
+      "ibra.lat",
+      "?s="
+     ]
+    },
+    "return": true
+   },
+   {
+    "name": "Cloudata (decide aquí: video si no es asset)",
+    "when": {
+     "any": [
+      "cloudatacdn.com",
+      "dp596vl"
+     ]
+    },
+    "return": {
+     "not": {
+      "re": ".*\\.(ico|png|jpg|jpeg|gif|webp|svg|css|js)(\\?.*)?$"
+     }
+    }
+   },
+   {
+    "name": "Streamtape",
+    "when": "streamtape.com/get_video",
+    "return": true
+   },
+   {
+    "name": "URL con token + manifiesto",
+    "when": {
+     "all": [
+      {
+       "any": [
+        "token=",
+        "expires="
+       ]
+      },
+      {
+       "any": [
+        "m3u8",
+        "mpd",
+        "manifest"
+       ]
+      }
+     ]
+    },
+    "return": true
+   }
+  ]
+ }
+}
