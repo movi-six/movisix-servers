@@ -567,6 +567,17 @@
       "kind": "serie",
       "paginated": true,
       "color": "#B8860B"
-    }
+    },
+  "veohentai": {
+    "enabled": true,
+    "version": 1,
+    "script": "veohentai.js",
+    "name": "VeoHentai",
+    "base": "https://veohentai.com",
+    "idx": 45,
+    "desc": "Anime H",
+    "category": "adult",
+    "color": "#FF4081"
+  }
   }
     }
