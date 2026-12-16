@@ -1,6 +1,6 @@
 {
  "_doc": "Scripts JS que la app inyecta en el WebView oculto (sniffer / extractor de descargas) para TODOS los servidores, de cualquier repo. Sube 'version' en cada cambio. 'inject.sniffer' = orden de inyección. 'hosts' = scripts extra solo si la URL de la página contiene 'host' (ej. {\"host\":\"mp4upload\",\"run\":[\"CLEANUP_MP4UPLOAD\"]}).",
- "version": 5,
+ "version": 6,
  "inject": {
   "sniffer": [
    "POPUP_KILLER",
@@ -45,6 +45,6 @@
   "HIDE_ELEMENTS": "(function(){  ['.jw-dock','.jw-logo','.jw-icon-fullscreen','.vjs-brand-container'].forEach(function(sel){    try{ document.querySelectorAll(sel).forEach(function(el){ el.remove(); }); }catch(e){}  });})()",
   "ANTI_REDIRECT": "(function(){  try{    Object.defineProperty(window.top,'location',{      get:function(){ return window.location; },      set:function(url){ /* block top-frame redirect */ }    });  }catch(e){}})()",
   "CHECK_STATE_BRIDGE2": "(function(){  var v=document.querySelector('video');  if(v){ if(!v.paused) AndroidBridge.isPlaying(true); else AndroidBridge.isPlaying(false); }})()",
-  "AUTO_CLICK_PLAY": "(function(){if(window.__autoClickPlay){clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;}var clicked=false,attempts=0;window.__autoClickPlay=setInterval(function(){if(clicked||attempts>120){clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;return;}attempts++;try{var el=document.querySelector('.play.p-pulse');if(!el)return;var ev=new MouseEvent('click',{bubbles:true,cancelable:true,view:window});el.dispatchEvent(ev);clicked=true;console.log('Play clickeado');clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;}catch(e){}},300);})()"
+  "AUTO_CLICK_PLAY": "(function(){if(window.__autoClickPlay){clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;}var clicked=false,attempts=0;window.__autoClickPlay=setInterval(function(){if(clicked||attempts>120){clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;return;}attempts++;try{var el=document.querySelector('.play.p-pulse');if(!el)return;var iframe=document.querySelector('.frame iframe');if(iframe&&iframe.src&&iframe.src!=='about:blank'&&iframe.src.length>10){console.log('Iframe ya cargado');clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;return;}el.style.display='block';el.style.visibility='visible';el.style.opacity='1';el.style.pointerEvents='auto';el.style.zIndex='99999';el.focus&&el.focus();var r=el.getBoundingClientRect();var cx=r.left+r.width/2||10,cy=r.top+r.height/2||10;var o={bubbles:true,cancelable:true,view:window,clientX:cx,clientY:cy,button:0,buttons:1};try{el.dispatchEvent(new PointerEvent('pointerdown',o));}catch(e){}el.dispatchEvent(new MouseEvent('mousedown',o));try{el.dispatchEvent(new PointerEvent('pointerup',o));}catch(e){}el.dispatchEvent(new MouseEvent('mouseup',o));el.dispatchEvent(new MouseEvent('click',o));var f=document.querySelector('.frame');if(f){f.dispatchEvent(new MouseEvent('click',o));}clicked=true;console.log('Play clickeado (simulacion completa)');clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;}catch(e){console.log('err',e);}},300);})()"
  }
 }
