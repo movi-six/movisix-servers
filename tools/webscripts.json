@@ -22,9 +22,8 @@
  "hosts": [
   {
    "host": "hentaiplayer.com",
-   "run": [
-    "ENTRAR_IFRAME"
-   ]
+   "only": true,
+   "run": [ "ENTRAR_IFRAME" ]
   }
  ],
  "scripts": {
