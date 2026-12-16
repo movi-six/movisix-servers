@@ -4,15 +4,6 @@ var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
          "AppleWebKit/537.36 (KHTML, like Gecko) " +
          "Chrome/126.0.0.0 Safari/537.36";
 
-function clean(s) {
-  return String(s || "")
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/<[^>]+>/g, "")
-    .replace(/^\s+|\s+$/g, "");
-}
-
 function decodeUrlEntities(u) {
   return String(u || "")
     .replace(/&#0*38;/g, "&")
@@ -25,35 +16,29 @@ function decodeUrlEntities(u) {
     .replace(/&nbsp;/g, " ");
 }
 
+function stripTags(s) {
+  return String(s || "").replace(/<[^>]*>/g, " ");
+}
+
+function clean(s) {
+  s = decodeUrlEntities(stripTags(s));
+  return s.replace(/\s+/g, " ").trim();
+}
+
+function cleanTitle(s) {
+  s = clean(s);
+  s = s.replace(/\s+-\s*【.*$/i, "");
+  s = s.replace(/\s*Episodio\s*\d+\s*$/i, "");
+  s = s.replace(/\s*Cap[ií]tulo\s*\d+\s*$/i, "");
+  return s.trim();
+}
+
 function abs(u) {
-  u = decodeUrlEntities(String(u || "")).replace(/^\s+|\s+$/g, "");
+  u = decodeUrlEntities(String(u || "")).trim();
   if (!u) return "";
   if (/^https?:\/\//i.test(u)) return u;
   if (u.indexOf("//") === 0) return "https:" + u;
   return BASE + (u.charAt(0) === "/" ? u : "/" + u);
-}
-
-function imgSrc(html) {
-  var d = /<img[^>]*?data-src="([^"]+)"/i.exec(html);
-  if (d && d[1] && d[1].indexOf("data:image") < 0) return decodeUrlEntities(d[1]);
-  var dl = /<img[^>]*?data-lazy-src="([^"]+)"/i.exec(html);
-  if (dl && dl[1] && dl[1].indexOf("data:image") < 0) return decodeUrlEntities(dl[1]);
-  var m = /<img[^>]*?\bsrc\s*=\s*"([^"]+)"/i.exec(html);
-  if (m && m[1] && m[1].indexOf("data:image") < 0) return decodeUrlEntities(m[1]);
-  var bg = /background-image\s*:\s*url\(['"]?([^'"\)]+)['"]?\)/i.exec(html);
-  if (bg && bg[1]) return decodeUrlEntities(bg[1]);
-  var ss = /<img[^>]*?srcset="([^"]+)"/i.exec(html);
-  if (ss && ss[1]) {
-    var first = ss[1].split(",")[0].trim().split(" ")[0];
-    if (first && first.indexOf("data:image") < 0) return decodeUrlEntities(first);
-  }
-  return "";
-}
-
-function posterUrl(articleHtml) {
-  var raw = imgSrc(articleHtml);
-  if (!raw) return "";
-  return abs(raw);
 }
 
 function get(url, headers) {
@@ -64,6 +49,15 @@ function get(url, headers) {
   return body;
 }
 
+function firstSrc(html) {
+  if (!html) return "";
+  var m = /<img[^>]*?\bsrc\s*=\s*"([^"]+)"/i.exec(html);
+  if (m && m[1] && m[1].indexOf("data:image") < 0) return abs(m[1]);
+  m = /<img[^>]*?data-src="([^"]+)"/i.exec(html);
+  if (m && m[1]) return abs(m[1]);
+  return "";
+}
+
 function parseCard(articleHtml) {
   var aMatch = /<a[^>]*href="([^"]+)"[^>]*class="[^"]*group[^"]*"/i.exec(articleHtml);
   if (!aMatch) aMatch = /<a[^>]*class="[^"]*group[^"]*"[^>]*href="([^"]+)"/i.exec(articleHtml);
@@ -71,13 +65,16 @@ function parseCard(articleHtml) {
   if (!aMatch) return null;
   var href = abs(aMatch[1]);
 
-  var tMatch = /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i.exec(articleHtml);
-  if (!tMatch) tMatch = /alt="([^"]+)"/i.exec(articleHtml);
-  if (!tMatch) return null;
-  var title = clean(tMatch[1]);
+  var title = "";
+  var h3 = /<h3[^>]*>([\s\S]*?)<\/h3>/i.exec(articleHtml);
+  if (h3) title = cleanTitle(h3[1]);
+  if (!title) {
+    var alt = /<img[^>]*alt="([^"]+)"/i.exec(articleHtml);
+    if (alt) title = cleanTitle(alt[1]);
+  }
   if (!title) return null;
 
-  var poster = posterUrl(articleHtml);
+  var poster = firstSrc(articleHtml);
 
   var isMovie = href.indexOf("/ver/") >= 0 && href.indexOf("episodio") < 0;
   return {
@@ -112,10 +109,10 @@ function extractCards(html) {
 
 function extractGenres(html) {
   var out = [], m;
-  var re = /<a[^>]*href="([^"]*\/(?:genero|tag|category)\/[^"]*)"[^>]*>([^<]+)<\/a>/gi;
+  var re = /<a[^>]*href="([^"]*\/genero\/[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
   while ((m = re.exec(html)) !== null) {
     var url = abs(m[1]);
-    var name = clean(m[2]);
+    var name = clean(m[2]).replace(/\d+$/, "").trim();
     if (name && !out.some(function (g) { return g.url === url; })) {
       out.push({ url: url, name: name });
     }
@@ -125,7 +122,9 @@ function extractGenres(html) {
 
 function filters() {
   var html = "";
-  try { html = get(BASE + "/explorar/"); } catch (e) {}
+  try { html = get(BASE + "/generos/"); } catch (e) {
+    try { html = get(BASE + "/explorar/"); } catch (e2) {}
+  }
 
   var genres = extractGenres(html);
   var genreOpts = [{ value: "", name: "Todos" }];
@@ -202,30 +201,51 @@ function search(query, page) {
 function detail(pageUrl) {
   var html = get(pageUrl);
 
-  var tMatch = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html);
-  var title = tMatch ? clean(tMatch[1]) : "";
-
-  var dMatch = /<div[^>]*class="[^"]*\b(?:description|sinopsis|synopsis)\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(html);
-  var plot = "";
-  if (dMatch) {
-    var pM = /<p[^>]*>([\s\S]*?)<\/p>/i.exec(dMatch[1]);
-    plot = pM ? clean(pM[1]) : clean(dMatch[1]);
-  } else {
-    var pAny = /<p[^>]*>([\s\S]{40,})<\/p>/i.exec(html);
-    if (pAny) plot = clean(pAny[1]);
+  var title = "";
+  var h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html);
+  if (h1) title = cleanTitle(h1[1]);
+  if (!title) {
+    var og = /<meta[^>]*property="og:title"[^>]*content="([^"]+)"/i.exec(html);
+    if (og) title = cleanTitle(og[1]);
   }
 
-  var posterMatch = /<img[^>]*?src="([^"]+)"/i.exec(html);
-  var poster = posterMatch ? abs(posterMatch[1]) : "";
+  var plot = "";
+  var metaDesc = /<meta[^>]*name="description"[^>]*content="([^"]+)"/i.exec(html);
+  if (metaDesc && metaDesc[1]) {
+    plot = clean(metaDesc[1]);
+  }
+  if (!plot) {
+    var allP = html.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) || [];
+    for (var pi = 0; pi < allP.length; pi++) {
+      var txt = clean(allP[pi]);
+      if (txt.length > 80 &&
+          txt.indexOf("Ver Hentai") !== 0 &&
+          txt.indexOf("Navegaci") < 0 &&
+          txt.indexOf("@context") < 0 &&
+          txt.indexOf("Registrar") < 0) {
+        plot = txt;
+        break;
+      }
+    }
+  }
 
-  var bgMatch = /background-image\s*:\s*url\(['"]?([^'"\)]+)['"]?\)/i.exec(html);
-  var backdrop = bgMatch ? abs(bgMatch[1]) : poster;
+  var poster = "";
+  var ogImg = /<meta[^>]*property="og:image"[^>]*content="([^"]+)"/i.exec(html);
+  if (ogImg && ogImg[1]) poster = abs(ogImg[1]);
+  if (!poster) {
+    var posterImg = /<img[^>]*alt="[^"]*"[^>]*\bsrc\s*=\s*"([^"]+\.(?:jpg|jpeg|png|webp))"/i.exec(html);
+    if (posterImg) poster = abs(posterImg[1]);
+  }
+
+  var backdrop = poster;
+  var bg = /<img[^>]*src="([^"]+)"[^>]*class="[^"]*object-cover opacity-45/i.exec(html);
+  if (bg && bg[1]) backdrop = abs(bg[1]);
 
   var genres = [];
-  var gre = /<a[^>]*href="[^"]*\/(?:genero|tag|category)\/[^"]*"[^>]*>([^<]+)<\/a>/gi;
+  var gre = /<a[^>]*href="[^"]*\/genero\/[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
   var g;
   while ((g = gre.exec(html)) !== null) {
-    var gen = clean(g[1]);
+    var gen = clean(g[1]).replace(/\d+$/, "").trim();
     if (gen && genres.indexOf(gen) < 0) genres.push(gen);
   }
 
@@ -250,23 +270,31 @@ function detail(pageUrl) {
     try { seriesHtml = get(seriesUrl); } catch (e) {}
 
     var epLinks = [];
-    var ere = /<a[^>]*href="([^"]*episodio[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
-    var em;
-    while ((em = ere.exec(seriesHtml)) !== null) {
-      var epUrl = abs(em[1]);
-      var epTitle = clean(em[2]) || "Episodio";
-      if (epLinks.some(function (x) { return x.url === epUrl; })) continue;
+    var cards = extractCards(seriesHtml);
+    for (var ci = 0; ci < cards.length; ci++) {
+      var c = parseCard(cards[ci]);
+      if (!c) continue;
+      if (c.url.indexOf("/ver/") < 0 || c.url.indexOf("episodio") < 0) continue;
+      if (epLinks.some(function (x) { return x.url === c.url; })) continue;
+
+      var epNumMatch = /episodio-(\d+)/i.exec(c.url);
+      var epNum = epNumMatch ? parseInt(epNumMatch[1], 10) : (epLinks.length + 1);
+
       epLinks.push({
-        url:     epUrl,
-        title:   epTitle,
-        image:   "",
+        url:     c.url,
+        title:   c.title || ("Episodio " + epNum),
+        image:   c.image || poster,
         season:  1,
-        episode: epLinks.length + 1
+        episode: epNum
       });
     }
+
     if (!epLinks.length) {
-      d.episodes = [{ url: pageUrl, title: "Ver episodio", image: poster }];
+      var epNum0 = /episodio-(\d+)/i.exec(pageUrl);
+      var n = epNum0 ? parseInt(epNum0[1], 10) : 1;
+      d.episodes = [{ url: pageUrl, title: title || ("Episodio " + n), image: poster }];
     } else {
+      epLinks.sort(function (a, b) { return a.episode - b.episode; });
       d.seasons = groupBySeason(epLinks);
     }
   }
@@ -288,32 +316,6 @@ function groupBySeason(episodes) {
   return out;
 }
 
-function extractVideoUrl(html, baseUrl) {
-  if (!html) return "";
-  var patterns = [
-    /["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i,
-    /["'](https?:\/\/[^"']+\.mp4[^"']*)["']/i,
-    /file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']/i,
-    /src\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']/i,
-    /<source[^>]*src="([^"]+\.(?:m3u8|mp4)[^"]*)"/i,
-    /<video[^>]*src="([^"]+)"/i,
-    /data-src="([^"]+\.(?:m3u8|mp4)[^"]*)"/i
-  ];
-  for (var i = 0; i < patterns.length; i++) {
-    var m = patterns[i].exec(html);
-    if (m && m[1]) {
-      var u = m[1];
-      if (/^https?:\/\//i.test(u)) return u;
-      if (u.indexOf("//") === 0) return "https:" + u;
-      if (u.charAt(0) === "/") {
-        var baseDomain = /^(https?:\/\/[^\/]+)/i.exec(baseUrl);
-        if (baseDomain) return baseDomain[1] + u;
-      }
-    }
-  }
-  return "";
-}
-
 function servers(episodeUrl) {
   var html;
   try { html = get(episodeUrl, { "Referer": BASE + "/" }); }
@@ -329,22 +331,41 @@ function servers(episodeUrl) {
   var out = [];
   for (var i = 0; i < iframes.length; i++) {
     var frameUrl = iframes[i];
-
     var resp = "";
     try { resp = get(frameUrl, { "Referer": episodeUrl }); }
-    catch (e) { resp = ""; }
+    catch (e) { continue; }
 
-    var videoUrl = extractVideoUrl(resp, frameUrl);
+    var frameDomainMatch = /^(https?:\/\/[^\/]+)/i.exec(frameUrl);
+    var frameDomain = frameDomainMatch ? frameDomainMatch[1] : BASE;
 
-    if (videoUrl) {
+    function absInFrame(u) {
+      u = decodeUrlEntities(String(u || "")).trim();
+      if (!u) return "";
+      if (/^https?:\/\//i.test(u)) return u;
+      if (u.indexOf("//") === 0) return "https:" + u;
+      return frameDomain + (u.charAt(0) === "/" ? u : "/" + u);
+    }
+
+    var liRe = /<li[^>]*data-id="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi;
+    var lm;
+    var foundPlayer = false;
+    while ((lm = liRe.exec(resp)) !== null) {
+      var rawUrl = decodeUrlEntities(lm[1]);
+      var serverName = clean(lm[2]) || "Player";
+      var playerUrl = absInFrame(rawUrl);
+      if (!playerUrl) continue;
+
       out.push({
-        name:     "HentaiPlayer",
-        url:      videoUrl,
+        name:     serverName,
+        url:      playerUrl,
         quality:  "HD",
         language: "Latino",
         headers:  { "Referer": frameUrl }
       });
-    } else {
+      foundPlayer = true;
+    }
+
+    if (!foundPlayer) {
       out.push({
         name:     "HentaiPlayer",
         url:      frameUrl,
@@ -353,5 +374,6 @@ function servers(episodeUrl) {
       });
     }
   }
+
   return out;
-    }
+}
