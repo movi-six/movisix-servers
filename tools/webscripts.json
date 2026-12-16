@@ -1,6 +1,6 @@
 {
  "_doc": "Scripts JS que la app inyecta en el WebView oculto (sniffer / extractor de descargas) para TODOS los servidores, de cualquier repo. Sube 'version' en cada cambio. 'inject.sniffer' = orden de inyección. 'hosts' = scripts extra solo si la URL de la página contiene 'host' (ej. {\"host\":\"mp4upload\",\"run\":[\"CLEANUP_MP4UPLOAD\"]}).",
- "version": 1,
+ "version": 2,
  "inject": {
   "sniffer": [
    "POPUP_KILLER",
@@ -15,7 +15,8 @@
    "AUTO_CLICK_GOTO_LINK",
    "AUTO_CLICK_OPTION_ONCE",
    "AUTO_CLICK_BTN",
-   "AUTO_CLICK_PLYR"
+   "AUTO_CLICK_PLYR",
+   "AUTO_CLICK_PLAY"
   ]
  },
  "hosts": [],
@@ -43,6 +44,7 @@
   "CUSTOM_CONTROLS": "(function(){  try{    if(!document.getElementById('customControlsStyle')){      var style=document.createElement('style');      style.id='customControlsStyle';      style.innerHTML='.media-control[data-media-control]{pointer-events:auto!important}        .media-control{pointer-events:auto!important}[data-media-control]{pointer-events:auto!important}';      document.head.appendChild(style);    }    document.querySelectorAll('button[aria-label=\"fullscreen\"]').forEach(function(b){ try{b.remove();}catch(e){} });    document.querySelectorAll('.media-control,[data-media-control]').forEach(function(el){ try{el.style.pointerEvents='auto';}catch(e){} });  }catch(e){}})()",
   "HIDE_ELEMENTS": "(function(){  ['.jw-dock','.jw-logo','.jw-icon-fullscreen','.vjs-brand-container'].forEach(function(sel){    try{ document.querySelectorAll(sel).forEach(function(el){ el.remove(); }); }catch(e){}  });})()",
   "ANTI_REDIRECT": "(function(){  try{    Object.defineProperty(window.top,'location',{      get:function(){ return window.location; },      set:function(url){ /* block top-frame redirect */ }    });  }catch(e){}})()",
-  "CHECK_STATE_BRIDGE2": "(function(){  var v=document.querySelector('video');  if(v){ if(!v.paused) AndroidBridge.isPlaying(true); else AndroidBridge.isPlaying(false); }})()"
+  "CHECK_STATE_BRIDGE2": "(function(){  var v=document.querySelector('video');  if(v){ if(!v.paused) AndroidBridge.isPlaying(true); else AndroidBridge.isPlaying(false); }})()",
+  "AUTO_CLICK_PLAY": "(function(){var el=document.querySelector('.play.p-pulse');if(el){var st=window.getComputedStyle(el);var visible=st.display!=='none'&&st.visibility!=='hidden'&&parseFloat(st.opacity)>0;if(visible){el.click();if(el.parentElement){el.parentElement.click();}}AndroidBridge.isPlaying(visible?false:true);}else{var v=document.querySelector('video');AndroidBridge.isPlaying(v?!v.paused:false);}})()",
  }
 }
