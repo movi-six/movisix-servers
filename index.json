@@ -570,7 +570,7 @@
     },
   "veohentai": {
     "enabled": true,
-    "version": 1,
+    "version": 2,
     "script": "veohentai.js",
     "name": "VeoHentai",
     "base": "https://veohentai.com",
