@@ -1,4 +1,4 @@
-var BASE = (CONFIG.base || "https://veohentai.com").replace(/\/+$/, "");
+var BASE = (CONFIG.base || "").replace(/\/+$/, "");
 
 var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
          "AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -325,28 +325,25 @@ function groupBySeason(episodes) {
   return out;
 }
 
-function extractVideoUrl(html, baseUrl) {
-  if (!html) return "";
-  var patterns = [
-    /["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i,
-    /["'](https?:\/\/[^"']+\.mp4[^"']*)["']/i,
-    /file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']/i,
-    /src\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']/i,
-    /<source[^>]*src="([^"]+\.(?:m3u8|mp4)[^"]*)"/i,
-    /<video[^>]*src="([^"]+)"/i
-  ];
-  for (var i = 0; i < patterns.length; i++) {
-    var m = patterns[i].exec(html);
-    if (m && m[1]) {
-      var u = m[1];
-      if (/^https?:\/\//i.test(u)) return u;
-      if (u.indexOf("//") === 0) return "https:" + u;
-      if (u.charAt(0) === "/") {
-        var d = /^(https?:\/\/[^\/]+)/i.exec(baseUrl);
-        if (d) return d[1] + u;
-      }
-    }
+function base64Decode(s) {
+  s = String(s || "").replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  try {
+    return decodeURIComponent(escape(atob(s)));
+  } catch (e) {
+    try { return atob(s); } catch (e2) { return ""; }
   }
+}
+
+function extractMp4FromPlayerUrl(playerUrl) {
+  var m = /[?&]vid=([^&]+)/i.exec(playerUrl);
+  if (!m) return "";
+  var decoded = base64Decode(decodeURIComponent(m[1]));
+  if (!decoded) return "";
+  var parts = decoded.split("|");
+  if (parts.length < 1) return "";
+  var url = parts[0];
+  if (/^https?:\/\//i.test(url)) return url;
   return "";
 }
 
@@ -374,26 +371,19 @@ function servers(episodeUrl) {
 
     var liRe = /<li[^>]*data-id="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi;
     var lm;
-    var foundPlayer = false;
+    var found = false;
     while ((lm = liRe.exec(resp)) !== null) {
       var rawUrl = decodeUrlEntities(lm[1]);
       var serverName = clean(lm[2]) || "Player";
       var playerUrl = absWithBase(rawUrl, frameDomain);
       if (!playerUrl) continue;
 
-      var videoUrl = "";
-      try {
-        var playerResp = get(playerUrl, {
-          "Referer": frameDomain + "/",
-          "Origin":  frameDomain
-        });
-        videoUrl = extractVideoUrl(playerResp, playerUrl);
-      } catch (e) {}
+      var mp4Url = extractMp4FromPlayerUrl(playerUrl);
 
-      if (videoUrl) {
+      if (mp4Url) {
         out.push({
           name:     serverName,
-          url:      videoUrl,
+          url:      mp4Url,
           quality:  "HD",
           language: "Latino",
           headers:  {
@@ -402,30 +392,31 @@ function servers(episodeUrl) {
             "User-Agent": UA
           }
         });
+        found = true;
       } else {
         out.push({
           name:     serverName,
-          url:      playerUrl,
+          url:      frameUrl,
           quality:  "HD",
           language: "Latino",
           headers:  {
-            "Referer":    frameDomain + "/",
+            "Referer":    episodeUrl,
             "Origin":     frameDomain,
             "User-Agent": UA
           }
         });
+        found = true;
       }
-      foundPlayer = true;
     }
 
-    if (!foundPlayer) {
+    if (!found) {
       out.push({
         name:     "HentaiPlayer",
         url:      frameUrl,
         quality:  "HD",
         language: "Latino",
         headers:  {
-          "Referer":    frameDomain + "/",
+          "Referer":    episodeUrl,
           "Origin":     frameDomain,
           "User-Agent": UA
         }
@@ -434,4 +425,4 @@ function servers(episodeUrl) {
   }
 
   return out;
-             }
+}
