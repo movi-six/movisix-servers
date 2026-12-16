@@ -1,6 +1,6 @@
 {
  "_doc": "Scripts JS que la app inyecta en el WebView oculto (sniffer / extractor de descargas) para TODOS los servidores, de cualquier repo. Sube 'version' en cada cambio. 'inject.sniffer' = orden de inyección. 'hosts' = scripts extra solo si la URL de la página contiene 'host' (ej. {\"host\":\"mp4upload\",\"run\":[\"CLEANUP_MP4UPLOAD\"]}).",
- "version": 2,
+ "version": 3,
  "inject": {
   "sniffer": [
    "POPUP_KILLER",
@@ -45,6 +45,6 @@
   "HIDE_ELEMENTS": "(function(){  ['.jw-dock','.jw-logo','.jw-icon-fullscreen','.vjs-brand-container'].forEach(function(sel){    try{ document.querySelectorAll(sel).forEach(function(el){ el.remove(); }); }catch(e){}  });})()",
   "ANTI_REDIRECT": "(function(){  try{    Object.defineProperty(window.top,'location',{      get:function(){ return window.location; },      set:function(url){ /* block top-frame redirect */ }    });  }catch(e){}})()",
   "CHECK_STATE_BRIDGE2": "(function(){  var v=document.querySelector('video');  if(v){ if(!v.paused) AndroidBridge.isPlaying(true); else AndroidBridge.isPlaying(false); }})()",
-  "AUTO_CLICK_PLAY": "(function(){var el=document.querySelector('.play.p-pulse');if(el){var st=window.getComputedStyle(el);var visible=st.display!=='none'&&st.visibility!=='hidden'&&parseFloat(st.opacity)>0;if(visible){el.click();if(el.parentElement){el.parentElement.click();}}AndroidBridge.isPlaying(visible?false:true);}else{var v=document.querySelector('video');AndroidBridge.isPlaying(v?!v.paused:false);}})()",
+  "AUTO_CLICK_PLAY": "(function(){if(window.__autoClickPlay){clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;}var clicked=false,attempts=0;window.__autoClickPlay=setInterval(function(){if(clicked||attempts>120){clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;return;}attempts++;try{var el=document.querySelector('.play.p-pulse');if(!el)return;var ev=new MouseEvent('click',{bubbles:true,cancelable:true,view:window});el.dispatchEvent(ev);var parent=el.closest('.player')||el.closest('.video-container')||el.parentElement;if(parent&&parent!==el)parent.dispatchEvent(ev);clicked=true;console.log('Play clickeado (hidden webview)');clearInterval(window.__autoClickPlay);window.__autoClickPlay=null;}catch(e){}},300);})()",
  }
 }
