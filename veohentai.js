@@ -1,4 +1,4 @@
-var BASE = (CONFIG.base || "").replace(/\/+$/, "");
+var BASE = (CONFIG.base || "https://veohentai.com").replace(/\/+$/, "");
 
 var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
          "AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -39,6 +39,15 @@ function abs(u) {
   if (/^https?:\/\//i.test(u)) return u;
   if (u.indexOf("//") === 0) return "https:" + u;
   return BASE + (u.charAt(0) === "/" ? u : "/" + u);
+}
+
+function absWithBase(u, baseDomain) {
+  u = decodeUrlEntities(String(u || "")).trim();
+  if (!u) return "";
+  if (/^https?:\/\//i.test(u)) return u;
+  if (u.indexOf("//") === 0) return "https:" + u;
+  if (!baseDomain) return abs(u);
+  return baseDomain + (u.charAt(0) === "/" ? u : "/" + u);
 }
 
 function get(url, headers) {
@@ -316,6 +325,31 @@ function groupBySeason(episodes) {
   return out;
 }
 
+function extractVideoUrl(html, baseUrl) {
+  if (!html) return "";
+  var patterns = [
+    /["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i,
+    /["'](https?:\/\/[^"']+\.mp4[^"']*)["']/i,
+    /file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']/i,
+    /src\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']/i,
+    /<source[^>]*src="([^"]+\.(?:m3u8|mp4)[^"]*)"/i,
+    /<video[^>]*src="([^"]+)"/i
+  ];
+  for (var i = 0; i < patterns.length; i++) {
+    var m = patterns[i].exec(html);
+    if (m && m[1]) {
+      var u = m[1];
+      if (/^https?:\/\//i.test(u)) return u;
+      if (u.indexOf("//") === 0) return "https:" + u;
+      if (u.charAt(0) === "/") {
+        var d = /^(https?:\/\/[^\/]+)/i.exec(baseUrl);
+        if (d) return d[1] + u;
+      }
+    }
+  }
+  return "";
+}
+
 function servers(episodeUrl) {
   var html;
   try { html = get(episodeUrl, { "Referer": BASE + "/" }); }
@@ -338,30 +372,49 @@ function servers(episodeUrl) {
     var frameDomainMatch = /^(https?:\/\/[^\/]+)/i.exec(frameUrl);
     var frameDomain = frameDomainMatch ? frameDomainMatch[1] : BASE;
 
-    function absInFrame(u) {
-      u = decodeUrlEntities(String(u || "")).trim();
-      if (!u) return "";
-      if (/^https?:\/\//i.test(u)) return u;
-      if (u.indexOf("//") === 0) return "https:" + u;
-      return frameDomain + (u.charAt(0) === "/" ? u : "/" + u);
-    }
-
     var liRe = /<li[^>]*data-id="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi;
     var lm;
     var foundPlayer = false;
     while ((lm = liRe.exec(resp)) !== null) {
       var rawUrl = decodeUrlEntities(lm[1]);
       var serverName = clean(lm[2]) || "Player";
-      var playerUrl = absInFrame(rawUrl);
+      var playerUrl = absWithBase(rawUrl, frameDomain);
       if (!playerUrl) continue;
 
-      out.push({
-        name:     serverName,
-        url:      playerUrl,
-        quality:  "HD",
-        language: "Latino",
-        headers:  { "Referer": frameUrl }
-      });
+      var videoUrl = "";
+      try {
+        var playerResp = get(playerUrl, {
+          "Referer": frameDomain + "/",
+          "Origin":  frameDomain
+        });
+        videoUrl = extractVideoUrl(playerResp, playerUrl);
+      } catch (e) {}
+
+      if (videoUrl) {
+        out.push({
+          name:     serverName,
+          url:      videoUrl,
+          quality:  "HD",
+          language: "Latino",
+          headers:  {
+            "Referer":    frameDomain + "/",
+            "Origin":     frameDomain,
+            "User-Agent": UA
+          }
+        });
+      } else {
+        out.push({
+          name:     serverName,
+          url:      playerUrl,
+          quality:  "HD",
+          language: "Latino",
+          headers:  {
+            "Referer":    frameDomain + "/",
+            "Origin":     frameDomain,
+            "User-Agent": UA
+          }
+        });
+      }
       foundPlayer = true;
     }
 
@@ -370,10 +423,15 @@ function servers(episodeUrl) {
         name:     "HentaiPlayer",
         url:      frameUrl,
         quality:  "HD",
-        language: "Latino"
+        language: "Latino",
+        headers:  {
+          "Referer":    frameDomain + "/",
+          "Origin":     frameDomain,
+          "User-Agent": UA
+        }
       });
     }
   }
 
   return out;
-}
+             }
