@@ -22,7 +22,6 @@
  "hosts": [
   {
    "host": "hentaiplayer.com",
-   "only": true,
    "run": [ "AUTO_CLICK_PLAY" ]
   }
  ],
