@@ -1,6 +1,6 @@
 {
  "_doc": "Reglas globales de la app. 'blockHosts': si la URL (en minúsculas) contiene alguno, se bloquea la petición del sub-recurso / la navegación. 'video.rules': se evalúan en orden sobre la URL en minúsculas; la primera cuyo 'when' se cumple decide con 'return' (true/false o una condición); si ninguna aplica → no es video. Condición: \"texto\" = contiene · {\"re\":\"regex\"} = la URL COMPLETA coincide · {\"find\":\"regex\"} = aparece en la URL · {\"any\":[..]} · {\"all\":[..]} · {\"not\":cond}. Sube 'version' en cada cambio.",
- "version": 3,
+ "version": 4,
  "blockHosts": [
   "doubleclick",
   "googlesyndication",
