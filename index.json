@@ -579,7 +579,7 @@
     "category": "adult",
     "color": "#FF4081"
   },
-  {
+  "dramashorts": {
     "name": "Drama Shorts",
     "script": "dramashorts.js",
     "base": "https://www.dailymotion.com",
