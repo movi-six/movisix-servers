@@ -1,6 +1,6 @@
 {
  "_doc": "Scripts JS que la app inyecta en el WebView oculto (sniffer / extractor de descargas) para TODOS los servidores, de cualquier repo. Sube 'version' en cada cambio. 'inject.sniffer' = orden de inyección. 'hosts' = scripts extra solo si la URL de la página contiene 'host' (ej. {\"host\":\"mp4upload\",\"run\":[\"CLEANUP_MP4UPLOAD\"]}).",
- "version": 2,
+ "version": 3,
  "inject": {
   "sniffer": [
    "POPUP_KILLER",
