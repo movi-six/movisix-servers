@@ -578,6 +578,17 @@
     "desc": "Anime H",
     "category": "adult",
     "color": "#FF4081"
+  },
+  {
+    "name": "Drama Shorts",
+    "script": "dramashorts.js",
+    "base": "https://www.dailymotion.com",
+    "enabled": true,
+    "version": 1,
+    "idx": 46,
+    "desc": "Drama shorts en español",
+    "category": "doramas",
+    "color": "#FF9800"
   }
   }
     }
