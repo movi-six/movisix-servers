@@ -377,9 +377,9 @@
     },
     "animeonline": {
       "enabled": true,
-      "version": 4,
+      "version": 5,
       "script": "animeonline.js",
-      "base": "https://ww3.animeonline.ninja",
+      "base": "https://www.veranime.ninja",
       "idx": 29,
       "desc": "Animes",
       "category": "anime",
