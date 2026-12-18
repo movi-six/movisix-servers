@@ -377,7 +377,7 @@
     },
     "animeonline": {
       "enabled": true,
-      "version": 5,
+      "version": 6,
       "script": "animeonline.js",
       "base": "https://www.veranime.ninja",
       "idx": 29,
