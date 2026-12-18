@@ -51,7 +51,7 @@ function sliceDiv(html, startRe) {
   return html.substring(from);
 }
 
-function kindOf(url) { return /\/(pelicula|peliculas|movies?)\//i.test(url) ? "movie" : "serie"; }
+function kindOf(url) { return /\/(pelicula|peliculas|movies?|anime-movie)\//i.test(url) ? "movie" : "serie"; }
 
 function getHtml(url, referer) {
   var h = {
@@ -67,11 +67,14 @@ function getHtml(url, referer) {
 
 function list(page) {
   page = page || 1;
-  var url = BASE + "/online/" + (page > 1 ? "page/" + page + "/" : "");
+  var url = BASE + "/anime/" + (page > 1 ? "page/" + page + "/" : "");
   var html = getHtml(url, BASE + "/");
-  var area = sliceDiv(html, /<div[^>]*\bid=["']archive-content["'][^>]*>/i);
+  var area = sliceDiv(html, /<div[^>]*\bid=["']archive-content["'][^>]*>/i)
+          || sliceDiv(html, /<div[^>]*\bclass=["'][^"']*\barchive-content\b[^"']*["'][^>]*>/i);
   if (!area) { log("AnimeOnline: no se encontró #archive-content en " + url); return []; }
   var out = [], seen = {}, cards = chunksByClass(area, ["item", "tvshows"]);
+  if (!cards.length) cards = chunksByClass(area, ["item", "anime"]);
+  if (!cards.length) cards = chunksByClass(area, ["item"]);
   for (var i = 0; i < cards.length; i++) {
     var c = cards[i];
     var a = /<h3[^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i.exec(c);
@@ -88,7 +91,7 @@ function list(page) {
 
 function search(query, page) {
   page = page || 1;
-  var url = BASE + "/search/" + (page > 1 ? "page/" + page + "/" : "") + "?s=" + encodeURIComponent(query);
+  var url = BASE + "/" + (page > 1 ? "page/" + page + "/" : "") + "?s=" + encodeURIComponent(query);
   var html = getHtml(url, BASE + "/");
   var out = [], seen = {}, cards = chunksByClass(html, ["result-item"]);
   for (var i = 0; i < cards.length; i++) {
@@ -294,10 +297,84 @@ function fromIframe(iframe, episodeUrl, notes) {
   return out;
 }
 
+function b64decode(s) {
+  var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  s = str(s).replace(/[^A-Za-z0-9+\/=]/g, "");
+  var out = [], i = 0;
+  while (i < s.length) {
+    var c1 = chars.indexOf(s.charAt(i++));
+    var c2 = chars.indexOf(s.charAt(i++));
+    var c3 = chars.indexOf(s.charAt(i++));
+    var c4 = chars.indexOf(s.charAt(i++));
+    out.push((c1 << 2) | (c2 >> 4));
+    if (c3 !== -1) out.push(((c2 & 15) << 4) | (c3 >> 2));
+    if (c4 !== -1) out.push(((c3 & 3) << 6) | c4);
+  }
+  var res = "";
+  for (var k = 0; k < out.length; k++) res += String.fromCharCode(out[k]);
+  return res;
+}
+
+function realUrl(u, pk) {
+  if (!u || !pk) return u;
+  try {
+    var bin = b64decode(u), out = "";
+    for (var i = 0; i < bin.length; i++) out += String.fromCharCode(bin.charCodeAt(i) ^ pk.charCodeAt(i % pk.length));
+    return out;
+  } catch (e) { return u; }
+}
+
+function mspData(html) {
+  var m = /<script[^>]*id=["']msp-data["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch (e) { return null; }
+}
+
+function mspServers(html, episodeUrl, notes) {
+  var data = mspData(html);
+  if (!data) return [];
+  var pk = data.pk || "";
+  var out = [], seen = {};
+
+  if (data.langs) {
+    for (var li = 0; li < data.langs.length; li++) {
+      var L = data.langs[li];
+      var audio = audioOf(L.code || "SUB");
+      if (!L.items) continue;
+      for (var ii = 0; ii < L.items.length; ii++) {
+        var item = L.items[ii];
+        var dec = realUrl(item.url || "", pk);
+        if (!dec || !/^https?:\/\//i.test(dec)) continue;
+        if (seen[dec]) continue;
+        seen[dec] = true;
+        out.push({ url: dec, name: item.name || hostName(dec), audio: audio, referer: episodeUrl });
+      }
+    }
+  }
+
+  if (out.length) log("Darkanimes: MSP devolvió " + out.length + " servidores");
+  else notes.push("MSP: no se pudo decodificar ninguna URL");
+  return out;
+}
+
 function servers(episodeUrl) {
   var html = getHtml(episodeUrl, BASE + "/");
   var origin = originOf(episodeUrl) || BASE;
   var notes = [], tried = {}, direct = [];
+
+  if (/<div[^>]*\bid=["']msp["']/i.test(html) || /id=["']msp-data["']/i.test(html)) {
+    var msp = mspServers(html, episodeUrl, notes);
+    if (msp.length) return msp;
+  }
+
+  function extractFromHtml(h, url) {
+    if (/<div[^>]*\bid=["']msp["']/i.test(h) || /id=["']msp-data["']/i.test(h)) {
+      var r = mspServers(h, url, notes);
+      if (r.length) return r;
+    }
+    return [];
+  }
+
   var nIframes = (str(html).match(/<iframe\b/gi) || []).length;
   var opts = playerOptions(html);
   notes.push("episodio en " + shortUrl(origin) + ": " + str(html).length + " bytes, " + nIframes + " iframes, " + opts.length + " opciones dooplay" + (looksCf(html) ? " (parece Cloudflare)" : ""));
@@ -308,9 +385,16 @@ function servers(episodeUrl) {
     tried[iframe] = true;
     log("AnimeOnline: [" + how + "] iframe → " + iframe);
     var r = fromIframe(iframe, episodeUrl, notes);
-    if (r.length) log("AnimeOnline: [" + how + "] OK, " + r.length + " servidores");
-    else notes.push(how + ": iframe " + shortUrl(iframe) + " sin servidores");
-    return r;
+    if (r.length) return r;
+    if (/darkanimes\.com/i.test(iframe)) {
+      try {
+        var h2 = getHtml(iframe, episodeUrl);
+        var m2 = extractFromHtml(h2, iframe);
+        if (m2.length) return m2;
+      } catch (e) { if (isCf(e)) throw e; notes.push(how + ": al abrir iframe " + shortUrl(iframe) + " falló: " + snip(e, 100)); }
+    }
+    notes.push(how + ": iframe " + shortUrl(iframe) + " sin servidores");
+    return [];
   }
 
   var r = attempt(playerFromHtml(html), "html");
@@ -327,7 +411,7 @@ function servers(episodeUrl) {
     if (r.length) return r;
     if (originOf(u) !== origin && !/embed\.php/i.test(u)) direct.push({ url: u, name: hostName(u), audio: "SUB", referer: episodeUrl });
   }
-  if (direct.length) { log("AnimeOnline: [api] " + direct.length + " servidores directos"); return direct; }
+  if (direct.length) return direct;
 
   if (opts.length) {
     var guess = origin + "/embed.php?id=" + encodeURIComponent(opts[0].post);
@@ -338,4 +422,4 @@ function servers(episodeUrl) {
   var msg = "No hay servidores [" + shortUrl(episodeUrl) + "] " + notes.join(" | ");
   log("AnimeOnline: " + msg);
   throw new Error(msg);
-                                        }
+}
