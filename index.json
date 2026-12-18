@@ -584,7 +584,7 @@
     "script": "dramashorts.js",
     "base": "https://www.dailymotion.com",
     "enabled": true,
-    "version": 1,
+    "version": 2,
     "idx": 46,
     "desc": "Drama shorts en español",
     "category": "doramas",
