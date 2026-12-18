@@ -1,78 +1,108 @@
-var BASE = "https://www.dailymotion.com";
+var SEARCH_URL = "https://search.dailymotion.com/v1";
+var TOKEN_URL = "https://oauth2.dailymotion.com/v2/token";
+var API_URL = "https://api.dailymotion.com";
+var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
 
-function clean(s) { return util.htmlDecode(String(s || "")).replace(/^\s+|\s+$/g, ""); }
-function trim(s) { return String(s || "").replace(/^\s+|\s+$/g, ""); }
+var CLIENT_ID = "f1a362d288c1b98099c7";
+var CLIENT_SECRET = "eea605b96e01c796ff369935357eca920c5da4c5";
 
-var HTML_JS = "(function(){return document.documentElement.outerHTML;})()";
+var _token = null;
+var _tokenExp = 0;
 
-function fetchHtml(url, js, timeout) {
-  var raw = web.eval(url, js || HTML_JS, {
-    poll: true,
-    timeout: timeout || 30000,
-    cache: 300000,
-    stale: 3600000
-  });
-  if (!raw || raw === "null" || raw.length < 1000) {
-    throw new Error("WebView no pudo cargar la página: " + url);
+function parseJsonSafe(text) {
+  try { return JSON.parse(text); } catch (e) { return null; }
+}
+
+function getToken() {
+  if (_token && Date.now() < _tokenExp) return _token;
+
+  var body = "grant_type=client_credentials" +
+             "&client_id=" + encodeURIComponent(CLIENT_ID) +
+             "&client_secret=" + encodeURIComponent(CLIENT_SECRET);
+
+  var headers = {
+    "User-Agent": UA,
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Accept": "application/json"
+  };
+
+  var resp = http.post(TOKEN_URL, body, headers);
+  if (!resp) throw new Error("Sin respuesta del token endpoint");
+
+  var data = parseJsonSafe(resp);
+  if (!data || !data.access_token) {
+    throw new Error("Token inválido: " + resp);
   }
-  return raw;
+
+  _token = data.access_token;
+  var expiresIn = data.expires_in || 1800;
+  _tokenExp = Date.now() + (expiresIn - 60) * 1000;
+  return _token;
 }
 
-/* Scroll infinito: baja por la página hasta que el número de cards deje de crecer.
-   Devuelve el HTML cuando ya están cargadas todas las cards de esa tanda. */
-function scrollMoreJs(want) {
-  want = want || 40;
-  return "(function(){" +
-    "var target = " + want + ";" +
-    "var last = -1, tries = 0;" +
-    "var cards = document.querySelectorAll('[data-testid=\"video-card\"]');" +
-    "if (cards.length >= target || tries > 20) return document.documentElement.outerHTML;" +
-    "window.scrollTo(0, document.body.scrollHeight);" +
-    "return null;" +
-  "})()";
-}
+var GQL_QUERY = "query SEARCH_QUERY($query: String!, $page: Int, $limit: Int) { search { stories(query: $query, first: $limit, page: $page) { edges { node { xid title duration aspectRatio thumbnail(height: PORTRAIT_240) { url } creator { displayName } } } pageInfo { hasNextPage nextPage } } } }";
 
-/* Espera hasta que hayan cargado al menos N cards (o se corte por timeout del poll). */
-function waitCardsJs(want) {
-  want = want || 40;
-  return "(function(){" +
-    "var n = document.querySelectorAll('[data-testid=\"video-card\"]').length;" +
-    "if (n >= " + want + ") return document.documentElement.outerHTML;" +
-    "window.scrollTo(0, document.body.scrollHeight);" +
-    "return null;" +
-  "})()";
-}
+function searchTopResults(query, page) {
+  page = page || 1;
+  var token = getToken();
 
-function parseCards(html) {
-  var out = [], seen = {};
-  var re = /<div[^>]*data-testid="video-card"[\s\S]*?<\/li>/g;
-  var m;
-  while ((m = re.exec(html)) !== null) {
-    var block = m[0];
-
-    var a = /<a[^>]*href="\/video\/([a-zA-Z0-9]+)"/.exec(block);
-    if (!a) continue;
-    var id = a[1];
-    if (seen[id]) continue;
-    seen[id] = 1;
-
-    var title = "";
-    var t1 = /title="([^"]+)"/.exec(block);
-    if (t1) title = clean(t1[1]);
-    if (!title) {
-      var t2 = /class="VideoCard__videoTitleLink[^"]*"[^>]*>([^<]+)</.exec(block);
-      if (t2) title = clean(t2[1]);
+  var body = JSON.stringify({
+    operationName: "SEARCH_QUERY",
+    query: GQL_QUERY,
+    variables: {
+      query: query,
+      page: page,
+      limit: 20
     }
-    if (!title) title = "Drama Short";
+  });
 
-    var img = "";
-    var im = /src="(https:\/\/[^"]*dmcdn\.net[^"]+)"/.exec(block);
-    if (im) img = im[1];
+  var headers = {
+    "User-Agent": UA,
+    "Content-Type": "application/json",
+    "Accept": "*/*",
+    "Origin": "https://www.dailymotion.com",
+    "Referer": "https://www.dailymotion.com/",
+    "Authorization": "Bearer " + token,
+    "x-dm-appinfo-id": "com.dailymotion.neon",
+    "x-dm-appinfo-type": "website",
+    "x-dm-appinfo-version": "v2026-12-16T14:28:41.546Z",
+    "x-dm-neon-ssr": "0",
+    "x-dm-preferred-country": "pe",
+    "x-dm-visitor-id": "E2248CB90BCD4CFAB8F9007C10C69996"
+  };
 
+  var resp = http.post(SEARCH_URL, body, headers);
+  if (!resp) throw new Error("Sin respuesta de " + SEARCH_URL);
+
+  var data = parseJsonSafe(resp);
+  if (!data || !data.data || !data.data.search) return [];
+
+  var stories = data.data.search.stories;
+  if (!stories || !stories.edges) return [];
+
+  var out = [];
+  for (var i = 0; i < stories.edges.length; i++) {
+    var node = stories.edges[i].node;
+    if (!node || !node.xid) continue;
     out.push({
-      title: title,
-      url: "dm:" + id,
-      image: img,
+      id: node.xid,
+      title: node.title || "",
+      thumbnail: (node.thumbnail && node.thumbnail.url) || "",
+      duration: node.duration || 0
+    });
+  }
+  return out;
+}
+
+function toCards(items) {
+  var out = [];
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it.id || !it.title) continue;
+    out.push({
+      title: it.title,
+      url: "dm:" + it.id,
+      image: it.thumbnail || "",
       year: "",
       type: "pelicula",
       kind: "movie",
@@ -82,80 +112,46 @@ function parseCards(html) {
   return out;
 }
 
-/* Home: carga top-results de "drama shorts español", hace scroll hasta tener varias cards */
 function home(page) {
-  var url = BASE + "/search/drama%20shorts%20espa%C3%B1ol/top-results";
-
-  // 1) carga inicial (HTML renderizado)
-  var html = fetchHtml(url, HTML_JS, 30000);
-
-  // 2) scroll + esperar más cards (como el scroll infinito de la web)
-  //    repetimos unas veces para ir pidiendo más tandas
-  var want = 40;
-  try {
-    html = fetchHtml(url, waitCardsJs(want), 45000);
-  } catch (e) {
-    // si falla el segundo intento, nos quedamos con el HTML inicial
-  }
-
-  return parseCards(html);
+  page = page || 1;
+  return toCards(searchTopResults("drama shorts español", page));
 }
 
 function search(query, page) {
-  var q = encodeURIComponent(query || "drama shorts español");
-  var url = BASE + "/search/" + q + "/top-results";
-
-  var html = fetchHtml(url, HTML_JS, 30000);
-  try {
-    html = fetchHtml(url, waitCardsJs(40), 45000);
-  } catch (e) {}
-  return parseCards(html);
+  page = page || 1;
+  return toCards(searchTopResults(query || "drama shorts español", page));
 }
 
 function filters() { return []; }
 function list(page, f) { return home(page); }
 
-/* detail: igual que NUB, carga la página del video en WebView y saca título/desc/imagen */
-function detail(url) {
-  var id = url.indexOf("dm:") === 0 ? url.substring(3) : url;
-  var pageUrl = BASE + "/video/" + id;
-  var html = fetchHtml(pageUrl, HTML_JS, 30000);
-
-  var title = "";
-  var t1 = /<title>([^<]+)<\/title>/.exec(html);
-  if (t1) title = clean(t1[1]).replace(/\s*-\s*Dailymotion.*$/i, "");
-  if (!title) {
-    var t2 = /property="og:title"\s+content="([^"]+)"/.exec(html);
-    if (t2) title = clean(t2[1]);
-  }
-
-  var image = "";
-  var im = /property="og:image"\s+content="([^"]+)"/.exec(html);
-  if (im) image = im[1];
-
-  var synopsis = "";
-  var sm = /property="og:description"\s+content="([^"]+)"/.exec(html);
-  if (sm) synopsis = clean(sm[1]);
+function detail(pageUrl) {
+  var id = pageUrl.indexOf("dm:") === 0 ? pageUrl.substring(3) : pageUrl;
+  var url = API_URL + "/video/" + id + "?fields=id,title,description,thumbnail_720_url,thumbnail_360_url";
+  var body = http.get(url, { "User-Agent": UA });
+  if (!body) throw new Error("Sin respuesta de " + url);
+  var data = parseJsonSafe(body);
+  if (!data) throw new Error("No se pudo obtener detalle de " + id);
 
   return {
-    title: title || "Drama Short",
+    title: data.title || "Drama Short",
     year: "",
-    image: image,
-    banner: image,
-    synopsis: synopsis,
+    image: data.thumbnail_720_url || data.thumbnail_360_url || "",
+    banner: data.thumbnail_720_url || data.thumbnail_360_url || "",
+    synopsis: data.description || "",
     genres: "",
     rating: "",
     isSeries: false,
     episodes: [{
       url: "dm:" + id,
       title: "Ver video",
-      image: image
+      image: data.thumbnail_720_url || data.thumbnail_360_url || ""
     }]
   };
 }
 
-function servers(detailUrl) {
-  var id = detailUrl.indexOf("dm:") === 0 ? detailUrl.substring(3) : detailUrl;
+function servers(episodeUrl) {
+  var id = episodeUrl.indexOf("dm:") === 0 ? episodeUrl.substring(3) : episodeUrl;
   if (!id) return [];
   return [{
     name: "Dailymotion",
