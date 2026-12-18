@@ -10,17 +10,30 @@ var TOKEN_URL = "https://oauth2.dailymotion.com/v2/token";
 var API_URL = "https://api.dailymotion.com";
 var SITE_URL = "https://www.dailymotion.com";
 var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
-var DEFAULT_QUERY = "drama shorts español";
+var DEFAULT_QUERY = "drama doblado español";
+
+// true = en el home solo muestra videos doblados/subtitulados al español (por título)
+var SPANISH_HOME = true;
+// true = aplica el mismo filtro a las búsquedas del usuario
+var SPANISH_SEARCH = false;
+
+// true = en las búsquedas solo muestra dramas (por título y duración mínima)
+var SEARCH_DRAMA_ONLY = true;
+// duración mínima (en minutos) de los resultados de búsqueda
+var SEARCH_MIN_MINUTES = 10;
+// true = el filtro de dramas también aplica al home (normalmente no hace falta)
+var DRAMA_HOME = false;
+
+// true = une videos repetidos (mismo título limpio) en una sola card con varios IDs
+var DEDUPE = true;
+// máximo de IDs (servers) por card
+var MAX_IDS = 8;
 
 var CLIENT_ID = "f1a362d288c1b98099c7";
 var CLIENT_SECRET = "eea605b96e01c796ff369935357eca920c5da4c5";
 
 var _token = null;
 var _tokenExp = 0;
-
-// Registro entre páginas: titleKey -> { ids: [...], page: n }  y  id -> titleKey
-var _reg = {};
-var _idKey = {};
 
 function parseJsonSafe(text) {
   try { return JSON.parse(text); } catch (e) { return null; }
@@ -44,17 +57,6 @@ function getIds(value) {
     var parts = a[1].split(",");
     for (var i = 0; i < parts.length; i++) {
       if (parts[i] && ids.indexOf(parts[i]) === -1) ids.push(parts[i]);
-    }
-  }
-
-  // suma los IDs hermanos que aparecieron en páginas posteriores
-  var base = ids.slice();
-  for (var b = 0; b < base.length; b++) {
-    var k = _idKey[base[b]];
-    var g = k ? _reg[k] : null;
-    if (!g) continue;
-    for (var c = 0; c < g.ids.length; c++) {
-      if (ids.indexOf(g.ids[c]) === -1) ids.push(g.ids[c]);
     }
   }
   return ids;
@@ -154,15 +156,6 @@ function searchGraphQL(query, page) {
   return out;
 }
 
-// Con filtros; si la API rechaza algún parámetro, reintenta sin ellos
-function searchRestSafe(query, page, extra) {
-  try {
-    var r = searchRest(query, page, false, extra);
-    if (r.length > 0) return r;
-  } catch (e) {}
-  return searchRest(query, page, true);
-}
-
 // ¿el video sirve? Solo descarta si el campo existe y dice lo contrario
 function isPlayable(v) {
   if (v.status !== undefined && v.status !== "published") return false;
@@ -171,40 +164,165 @@ function isPlayable(v) {
   return true;
 }
 
-// API pública
-function searchRest(query, page, plain, extra) {
-  var base = API_URL + "/videos?limit=20&page=" + (page || 1) +
-             (plain ? "" : "&languages=es&sort=relevance" + (extra || "")) +
-             "&search=" + encodeURIComponent(query);
-
-  var data = null;
-  var resp = null;
-  // primero con campos de estado; si la API los rechaza, sin ellos
-  var fieldSets = [
-    "id,title,thumbnail_360_url,status,private,allow_embed",
-    "id,title,thumbnail_360_url"
-  ];
-  for (var f = 0; f < fieldSets.length; f++) {
-    resp = http.get(base + "&fields=" + fieldSets[f], { "User-Agent": UA, "Accept": "application/json" });
-    data = resp ? parseJsonSafe(resp) : null;
-    if (data && data.list) break;
+// ¿el título parece español (doblado, subtitulado o escrito en español)?
+var ES_WORDS = {
+  "el": 1, "la": 1, "los": 1, "las": 1, "del": 1, "una": 1, "un": 1,
+  "mi": 1, "mis": 1, "su": 1, "sus": 1, "que": 1, "para": 1, "por": 1,
+  "con": 1, "al": 1, "esposo": 1, "esposa": 1, "amor": 1
+};
+function looksSpanish(title) {
+  var t = String(title || "");
+  if (/[ñáéíóú¿¡]/i.test(t)) return true;
+  if (/(doblad[oa]s?|espa[ñn]ol|latino|castellano|subtitulad[oa]s?|sub\s*esp|esp\s*sub|cap[ií]tulos?|completo|completa)/i.test(t)) return true;
+  var words = t.toLowerCase().split(/[^a-z]+/);
+  for (var i = 0; i < words.length; i++) {
+    if (ES_WORDS[words[i]] === 1) return true;
   }
-  if (!data || !data.list) {
-    throw new Error("REST falló: " + String(resp).substring(0, 200));
-  }
+  return false;
+}
 
+function onlySpanish(items) {
   var out = [];
-  for (var i = 0; i < data.list.length; i++) {
-    var v = data.list[i];
-    if (!v.id || !v.title) continue;
-    if (!isPlayable(v)) continue;
-    out.push({ id: v.id, title: v.title, image: v.thumbnail_360_url || "" });
+  for (var i = 0; i < items.length; i++) {
+    if (looksSpanish(items[i].title)) out.push(items[i]);
   }
   return out;
 }
 
-// true = une videos repetidos (mismo título limpio) en una sola card con varios IDs
-var DEDUPE = true;
+// ¿el título parece un drama corto y no música, deportes, dibujos, juegos, noticias...?
+// Las palabras genéricas como "capítulo", "episodio" o "serie" NO bastan: las usan también
+// los dibujos animados y otras series que no son dramas.
+function looksDrama(title) {
+  var t = String(title || "");
+  if (/(highlights|partido|noticias|resumen del|videoclip|official video|video oficial|lyrics|letra oficial|karaoke|gameplay|minecraft|fortnite|roblox|tutorial|trailer|tr[aá]iler|reacci[oó]n|dibujos|animad[oa]s?|ni[ñn]os|infantil|cartoon|caricatura|kids|peppa|pocoyo|ratones|gatos|sitcom)/i.test(t)) return false;
+  return /(drama|doblad|subtitulad|completo|completa|novela|miniserie|multimillonari|millonari|\bceo\b|esposo|esposa|casad[oa]|boda|venganza|heredera|mafios|reencarnaci|divorcio|embaraz)/i.test(t);
+}
+
+function onlyDrama(items) {
+  var out = [];
+  for (var i = 0; i < items.length; i++) {
+    if (looksDrama(items[i].title)) out.push(items[i]);
+  }
+  return out;
+}
+
+// Pide una lista a la API; con campos de estado y, si los rechaza, sin ellos
+function fetchChunk(base) {
+  var fieldSets = [
+    "id,title,thumbnail_360_url,status,private,allow_embed",
+    "id,title,thumbnail_360_url"
+  ];
+  var resp = null;
+  for (var f = 0; f < fieldSets.length; f++) {
+    resp = http.get(base + "&fields=" + fieldSets[f], { "User-Agent": UA, "Accept": "application/json" });
+    var data = resp ? parseJsonSafe(resp) : null;
+    if (data && data.list) return data.list;
+  }
+  throw new Error("REST falló: " + String(resp).substring(0, 200));
+}
+
+// Baja los resultados de la página 1 hasta la `page` en una sola pasada
+// (hasta 100 por petición). Así el agrupado no depende de memoria entre llamadas.
+function fetchRaw(query, page, plain, extra, ps) {
+  var total = page * ps;
+  var chunks = Math.ceil(total / 100);
+  var limit = chunks === 1 ? total : 100;
+  var raw = [];
+  for (var k = 1; k <= chunks; k++) {
+    var base = API_URL + "/videos?limit=" + limit + "&page=" + k +
+               (plain ? "" : "&languages=es&sort=relevance" + (extra || "")) +
+               "&search=" + encodeURIComponent(query);
+    var list;
+    try {
+      list = fetchChunk(base);
+    } catch (e) {
+      if (k === 1) throw e;
+      break;
+    }
+    for (var i = 0; i < list.length; i++) {
+      var v = list[i];
+      if (!v.id || !v.title) continue;
+      raw.push({
+        id: v.id,
+        title: v.title,
+        image: v.thumbnail_360_url || "",
+        ok: isPlayable(v)
+      });
+    }
+    if (list.length < limit) break;
+  }
+  return raw.slice(0, total);
+}
+
+// Agrupa por título limpio todas las páginas 1..target y devuelve solo las
+// cards que nacen en `target`. Un repetido que ya salió antes se suma a esa
+// card vieja y no vuelve a mostrarse.
+function groupPages(pages, target) {
+  var groups = [];
+  var index = {};
+  for (var p = 0; p < pages.length; p++) {
+    var items = pages[p];
+    for (var i = 0; i < items.length; i++) {
+      var title = cleanTitle(items[i].title);
+      var id = items[i].id;
+      var key = DEDUPE ? titleKey(title) : ("p" + p + "_" + i + "_" + id);
+
+      if (index.hasOwnProperty(key)) {
+        var g = groups[index[key]];
+        if (g.ids.indexOf(id) === -1 && g.ids.length < MAX_IDS) g.ids.push(id);
+        if (!g.image && items[i].image) g.image = items[i].image;
+        continue;
+      }
+      index[key] = groups.length;
+      groups.push({ title: title, ids: [id], image: items[i].image || "", page: p + 1 });
+    }
+  }
+
+  var out = [];
+  for (var j = 0; j < groups.length; j++) {
+    if (groups[j].page !== target) continue;
+    out.push({
+      title: groups[j].title,
+      url: buildUrl(groups[j].ids),
+      image: groups[j].image,
+      year: "",
+      type: "pelicula",
+      kind: "movie",
+      rating: ""
+    });
+  }
+  return out;
+}
+
+// API pública
+function searchRest(query, page, plain, extra, spanish, drama) {
+  page = page || 1;
+  var ps = drama ? 60 : (spanish ? 40 : 20);   // con filtros se piden más para que queden ~20
+  var raw = fetchRaw(query, page, plain, extra, ps);
+  if (raw.length === 0 && page === 1) throw new Error("REST: sin resultados");
+
+  var pages = [];
+  for (var p = 1; p <= page; p++) {
+    var slice = raw.slice((p - 1) * ps, p * ps);
+    var keep = [];
+    for (var i = 0; i < slice.length; i++) {
+      if (!slice[i].ok) continue;
+      if (spanish && !looksSpanish(slice[i].title)) continue;
+      if (drama && !looksDrama(slice[i].title)) continue;
+      keep.push(slice[i]);
+    }
+    pages.push(keep);
+  }
+  return groupPages(pages, page);
+}
+
+// Con filtros; si la API los rechaza o no da nada en la página 1, reintenta sin ellos
+function searchRestSafe(query, page, extra, spanish, drama) {
+  try {
+    return searchRest(query, page, false, extra, spanish, drama);
+  } catch (e) {}
+  return searchRest(query, page, true, "", spanish, drama);
+}
 
 function cleanTitle(raw) {
   var t = String(raw || "");
@@ -229,70 +347,19 @@ function titleKey(t) {
   return k.replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-// Une repetidos (también entre páginas). Si el repetido salió en una página
-// anterior, no se crea otra card: su ID se suma a la card ya mostrada y
-// getIds() lo recupera al abrir el detalle.
-function toCards(items, page) {
+function searchVideos(query, page, extra, spanish, drama) {
   page = page || 1;
-  if (page <= 1) { _reg = {}; _idKey = {}; }
-
-  var groups = [];
-  var localIndex = {};
-  for (var i = 0; i < items.length; i++) {
-    var title = cleanTitle(items[i].title);
-    var id = items[i].id;
-    var key = DEDUPE ? titleKey(title) : ("id" + id + "_" + i + "_p" + page);
-    var reg = _reg.hasOwnProperty(key) ? _reg[key] : null;
-
-    if (reg && reg.page !== page) {
-      // ya salió en una página anterior: se une, no se repite
-      if (reg.ids.indexOf(id) === -1) reg.ids.push(id);
-      _idKey[id] = key;
-      continue;
-    }
-    if (reg && localIndex.hasOwnProperty(key)) {
-      // misma página: se une a la card de esta página
-      if (reg.ids.indexOf(id) === -1) reg.ids.push(id);
-      _idKey[id] = key;
-      var lg = groups[localIndex[key]];
-      if (lg && !lg.image && items[i].image) lg.image = items[i].image;
-      continue;
-    }
-
-    // card nueva (o la misma página pedida otra vez)
-    if (!reg) reg = { ids: [id], page: page };
-    else if (reg.ids.indexOf(id) === -1) reg.ids.push(id);
-    _reg[key] = reg;
-    _idKey[id] = key;
-    localIndex[key] = groups.length;
-    groups.push({ title: title, reg: reg, image: items[i].image || "" });
-  }
-
-  var out = [];
-  for (var j = 0; j < groups.length; j++) {
-    out.push({
-      title: groups[j].title,
-      url: buildUrl(groups[j].reg.ids),
-      image: groups[j].image,
-      year: "",
-      type: "pelicula",
-      kind: "movie",
-      rating: ""
-    });
-  }
-  return out;
-}
-
-function searchVideos(query, page, extra) {
-  if (!USE_GRAPHQL) return toCards(searchRestSafe(query, page, extra), page);
+  if (!USE_GRAPHQL) return searchRestSafe(query, page, extra, spanish, drama);
   var items = [];
   try {
     items = searchGraphQL(query, page);
   } catch (e) {
     if (DEBUG) throw e;
   }
-  if (items.length === 0) items = searchRest(query, page);
-  return toCards(items, page);
+  if (items.length === 0) return searchRestSafe(query, page, "", spanish, drama);
+  if (spanish) items = onlySpanish(items);
+  if (drama) items = onlyDrama(items);
+  return groupPages([items], 1);
 }
 
 function diagnose() {
@@ -309,9 +376,18 @@ function diagnose() {
 
 function home(page) {
   if (DIAG) diagnose();
-  return searchVideos(DEFAULT_QUERY, page, "&longer_than=20");
+  return searchVideos(DEFAULT_QUERY, page, "&longer_than=20", SPANISH_HOME, DRAMA_HOME);
 }
-function search(query, page) { return searchVideos(query || DEFAULT_QUERY, page); }
+function search(query, page) {
+  var q = String(query || "").replace(/\s+/g, " ").trim() || DEFAULT_QUERY;
+  var extra = "";
+  if (SEARCH_DRAMA_ONLY) {
+    // empuja la búsqueda hacia dramas y descarta videos cortos
+    if (!/(drama|serie|novela|pel[ií]cula|cap[ií]tulo)/i.test(q)) q += " drama";
+    extra = "&longer_than=" + SEARCH_MIN_MINUTES;
+  }
+  return searchVideos(q, page, extra, SPANISH_SEARCH, SEARCH_DRAMA_ONLY);
+}
 function filters() { return []; }
 function list(page, f) { return home(page); }
 
@@ -340,7 +416,30 @@ function fetchVideo(id) {
   return null;
 }
 
-// Prueba cada ID hasta que uno responda
+// Busca otros videos con el mismo título limpio (sin importar en qué página salieron)
+function findSiblings(title, known) {
+  var out = [];
+  if (!DEDUPE) return out;
+  try {
+    var key = titleKey(cleanTitle(title));
+    if (!key) return out;
+    var url = API_URL + "/videos?limit=50&fields=id,title,status,private,allow_embed" +
+              "&search=" + encodeURIComponent(cleanTitle(title));
+    var resp = http.get(url, { "User-Agent": UA, "Accept": "application/json" });
+    var data = resp ? parseJsonSafe(resp) : null;
+    if (!data || !data.list) return out;
+    for (var i = 0; i < data.list.length; i++) {
+      var v = data.list[i];
+      if (!v.id || !v.title || !isPlayable(v)) continue;
+      if (known.indexOf(v.id) !== -1 || out.indexOf(v.id) !== -1) continue;
+      if (titleKey(cleanTitle(v.title)) !== key) continue;
+      out.push(v.id);
+    }
+  } catch (e) {}
+  return out;
+}
+
+// Prueba cada ID hasta que uno responda y suma hermanos con el mismo título
 function detail(pageUrl) {
   var ids = getIds(pageUrl);
   if (ids.length === 0) ids = [getId(pageUrl)];
@@ -357,6 +456,11 @@ function detail(pageUrl) {
 
   // vivos primero; si todos fallaron, se conservan todos
   var ordered = alive.length > 0 ? alive : ids;
+
+  if (data) {
+    var sibs = findSiblings(data.title, ordered.concat(ids));
+    for (var s = 0; s < sibs.length && ordered.length < MAX_IDS; s++) ordered.push(sibs[s]);
+  }
   var episodeUrl = buildUrl(ordered);
 
   // Si la API no devuelve ningún video, detalle mínimo
