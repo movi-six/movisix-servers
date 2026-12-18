@@ -12,7 +12,18 @@ function abs(u) {
   return BASE + (u.charAt(0) === "/" ? "" : "/") + u;
 }
 
-function bigImg(u) { return abs(u).replace(/-\d+x\d+\./, "."); }
+function tmdbBig(u) {
+  u = str(u).replace(/^\s+|\s+$/g, "");
+  if (!u) return "";
+  if (/image\.tmdb\.org\/t\/p\/w\d+\//i.test(u)) return u.replace(/\/t\/p\/w\d+\//i, "/t/p/w500/");
+  return u;
+}
+
+function bigImg(u) {
+  u = abs(u);
+  if (/image\.tmdb\.org/i.test(u)) return tmdbBig(u);
+  return u.replace(/-\d+x\d+\./, ".");
+}
 
 function attr(tag, name) {
   var m = new RegExp("(?:^|[\\s\"'])" + name + "\\s*=\\s*([\"'])([\\s\\S]*?)\\1", "i").exec(tag || "");
@@ -117,6 +128,13 @@ function detail(url) {
   m = /<div[^>]*class=["'][^"']*\bposter\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i.exec(html);
   if (m) d.poster = bigImg(imgOf(m[1]));
 
+  m = /<div[^>]*\bid=["']dt_galery["'][^>]*>[\s\S]*?<a\b[^>]*href=["']([^"']+)["']/i.exec(html);
+  if (m) d.banner = abs(util.htmlDecode(m[1]));
+  if (!d.banner) {
+    m = /<div[^>]*class=["'][^"']*\bbackdrop\b[^"']*["'][^>]*>[\s\S]*?<img\b[^>]*src=["']([^"']+)["']/i.exec(html);
+    if (m) d.banner = bigImg(m[1]);
+  }
+
   m = /class=["'][^"']*\bsgeneros\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i.exec(html);
   if (m) {
     var g = [], re = /<a\b[^>]*>([\s\S]*?)<\/a>/gi, x;
@@ -130,6 +148,16 @@ function detail(url) {
 
   m = /class=["'][^"']*\bdate\b[^"']*["'][^>]*>[^<]*?(\d{4})/i.exec(html);
   if (m) d.year = m[1];
+  if (!d.year) {
+    m = /Fecha de primera emisi[oó]n[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i.exec(html);
+    if (m) {
+      var ym = /(\d{4})/.exec(clean(m[1]));
+      if (ym) d.year = ym[1];
+    }
+  }
+
+  m = /TMDb Rating[\s\S]*?<strong>\s*([0-9]+(?:\.[0-9]+)?)\s*<\/strong>/i.exec(html);
+  if (m) d.rating = m[1];
 
   var blocks = chunksByClass(html, ["se-c"]);
   for (var i = 0; i < blocks.length; i++) {
@@ -160,6 +188,7 @@ function detail(url) {
     d.seasons = [];
     d.episodes = [{ title: "Película", url: url, image: d.poster }];
   }
+  if (!d.banner) d.banner = d.poster;
   return d;
 }
 
