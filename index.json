@@ -117,7 +117,7 @@
       "color": "#1565C0"
     },
     "tv": {
-      "enabled": true,
+      "enabled": false,
       "version": 1,
       "script": "tv.js",
       "name": "TV",
