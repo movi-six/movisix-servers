@@ -589,6 +589,20 @@
     "desc": "Drama shorts en español",
     "category": "doramas",
     "color": "#FF9800"
-  }
+  },
+   "ecuadortv": {
+     "enabled": true,
+     "version": 1,
+     "script": "argentinatv.js",
+     "name": "EcuadorTV",
+     "base": "https://freetv.studio",
+     "country": "EC",
+     "idx": 47,
+     "desc": "TV en vivo",
+     "category": "tv",
+     "kind": "movie",
+     "paginated": false,
+     "color": "#388E3C"
+    }
  }
 }
