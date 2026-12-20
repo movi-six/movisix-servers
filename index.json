@@ -477,10 +477,10 @@
     },
     "futbollibre": {
   "enabled": true,
-  "version": 1,
+  "version": 2,
   "script": "futbollibre.js",
   "name": "Fútbol Libre",
-  "base": "https://futbollibreliga.online",
+  "base": "https://futbolperu.mobi",
   "idx": 36,
   "desc": "Deportes en vivo",
   "category": "tv",
@@ -603,6 +603,62 @@
      "kind": "movie",
      "paginated": false,
      "color": "#388E3C"
-    }
+  },
+   "colombiatv": {
+     "enabled": true,
+     "version": 1,
+     "script": "argentinatv.js",
+     "name": "ColombiaTV",
+     "base": "https://freetv.studio",
+     "country": "CO",
+     "idx": 47,
+     "desc": "TV en vivo",
+     "category": "tv",
+     "kind": "movie",
+     "paginated": false,
+     "color": "#388E3C"
+  },
+   "españatv": {
+     "enabled": true,
+     "version": 1,
+     "script": "argentinatv.js",
+     "name": "EspañaTV",
+     "base": "https://freetv.studio",
+     "country": "ES",
+     "idx": 47,
+     "desc": "TV en vivo",
+     "category": "tv",
+     "kind": "movie",
+     "paginated": false,
+     "color": "#388E3C"
+  },
+   "chinatv": {
+     "enabled": true,
+     "version": 1,
+     "script": "argentinatv.js",
+     "name": "ChinaTV",
+     "base": "https://freetv.studio",
+     "country": "CN",
+     "idx": 47,
+     "desc": "TV en vivo",
+     "category": "tv",
+     "kind": "movie",
+     "paginated": false,
+     "color": "#388E3C"
+  },
+   "perutv": {
+     "enabled": true,
+     "version": 1,
+     "script": "argentinatv.js",
+     "name": "PeruTV",
+     "base": "https://freetv.studio",
+     "country": "PE",
+     "idx": 47,
+     "desc": "TV en vivo",
+     "category": "tv",
+     "kind": "movie",
+     "paginated": false,
+     "color": "#388E3C"
+  }
  }
 }
