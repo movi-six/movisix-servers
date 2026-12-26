@@ -40,7 +40,7 @@
     },
     "beta": {
       "enabled": true,
-      "version": 1,
+      "version": 2,
       "script": "beta.js",
       "name": "Beta",
       "base": "https://hentaila.com",
